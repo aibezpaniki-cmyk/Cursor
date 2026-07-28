@@ -11,10 +11,10 @@
 - Multi-Agent System (`src/agents/`)
 - Multi Parser Layer (`src/parsers/`)
 - Long-Term Memory + Knowledge Graph (`src/memory/`)
+- Multi-Platform Publishing (`src/publishers/`)
 
 ## Далее
 
 - Scheduler
-- Multi-platform publishers (Дзен / VK / WordPress)
 - Image pipeline
 - CI / packaging

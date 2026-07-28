@@ -29,6 +29,7 @@ class AnalyticsSnapshot:
     topics: dict[str, int] = field(default_factory=dict)
     style: dict[str, float | int] = field(default_factory=dict)
     memory: dict[str, Any] = field(default_factory=dict)
+    platforms: dict[str, Any] = field(default_factory=dict)
     recommendations: list[str] = field(default_factory=list)
     run_stats: dict[str, int] = field(default_factory=dict)
 
@@ -45,11 +46,13 @@ class Statistics:
         topic_detector: TopicDetector | None = None,
         style_analyzer: StyleAnalyzer | None = None,
         memory_manager: Any | None = None,
+        publisher_manager: Any | None = None,
     ) -> None:
         self.history = history
         self.topic_detector = topic_detector or TopicDetector()
         self.style_analyzer = style_analyzer or StyleAnalyzer()
         self.memory_manager = memory_manager
+        self.publisher_manager = publisher_manager
         self.logger = get_logger()
 
     def build(
@@ -94,6 +97,7 @@ class Statistics:
         )
 
         memory_section = self._memory_section(run)
+        platforms_section = self._platforms_section()
 
         snapshot = AnalyticsSnapshot(
             publications=publications,
@@ -112,15 +116,17 @@ class Statistics:
             topics=dict(topics),
             style=style_metrics.to_dict(),
             memory=memory_section,
+            platforms=platforms_section,
             recommendations=list(recommendations or []),
             run_stats=run,
         )
         self.logger.info(
-            "Statistics: publications=%s success_rate=%s%% avg_quality=%s memory=%s",
+            "Statistics: publications=%s success_rate=%s%% avg_quality=%s memory=%s platforms=%s",
             snapshot.publications,
             snapshot.success_rate,
             snapshot.avg_quality_score,
             memory_section,
+            platforms_section,
         )
         return snapshot
 
@@ -160,6 +166,43 @@ class Statistics:
         section["new_facts"] = int(stats.get("facts", 0) or 0)
         return section
 
+    def _platforms_section(self) -> dict[str, Any]:
+        """Build Analytics → Platforms section."""
+        section: dict[str, Any] = {
+            "success_rate": {},
+            "avg_duration": {},
+            "errors": 0,
+            "retries": 0,
+            "platforms": {},
+        }
+        manager = self.publisher_manager
+        if manager is None:
+            return section
+        try:
+            stats = manager.platform_stats()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Statistics: platform stats failed (%s)", exc)
+            return section
+        platforms = dict(stats.get("platforms") or {})
+        section["platforms"] = platforms
+        section["errors"] = int(stats.get("errors", 0) or 0)
+        section["retries"] = int(stats.get("retries", 0) or 0)
+        success_rate: dict[str, float] = {}
+        avg_duration: dict[str, float] = {}
+        for name, values in platforms.items():
+            if not isinstance(values, dict):
+                continue
+            published = int(values.get("published", 0) or 0)
+            failed = int(values.get("failed", 0) or 0)
+            total = published + failed
+            success_rate[name] = (
+                round((published / total) * 100.0, 2) if total else 0.0
+            )
+            avg_duration[name] = float(values.get("avg_duration", 0.0) or 0.0)
+        section["success_rate"] = success_rate
+        section["avg_duration"] = avg_duration
+        return section
+
     @staticmethod
     def _count_duplicate_like(
         records: list[HistoryRecord],
@@ -194,6 +237,9 @@ class Statistics:
             f"Memory facts:            {snapshot.memory.get('knowledge_base_growth', {}).get('facts', 0)}",
             f"Memory relations:        {snapshot.memory.get('relations', 0)}",
             f"Memory duplicates:       {snapshot.memory.get('duplicates', 0)}",
+            f"Platforms:               {snapshot.platforms.get('success_rate', {})}",
+            f"Platform errors:         {snapshot.platforms.get('errors', 0)}",
+            f"Platform retries:        {snapshot.platforms.get('retries', 0)}",
             "Рекомендации:",
         ]
         if snapshot.recommendations:

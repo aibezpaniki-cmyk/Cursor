@@ -18,6 +18,7 @@ from telegram import TelegramPublisher
 if TYPE_CHECKING:
     from analytics.publication_history import PublicationHistory
     from analytics.topic_detector import TopicDetector
+    from publishers.publisher_manager import PublisherManager
 
 
 @dataclass
@@ -31,6 +32,7 @@ class PipelineContext:
     duplicate_detector: DuplicateDetector
     publication_history: PublicationHistory | None = None
     topic_detector: TopicDetector | None = None
+    publisher_manager: PublisherManager | None = None
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True
     enable_title: bool = True

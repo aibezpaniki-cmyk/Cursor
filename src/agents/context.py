@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from analytics.topic_detector import TopicDetector
     from memory.memory_manager import MemoryManager
     from parsers.research_manager import ResearchManager
+    from publishers.publisher_manager import PublisherManager
 
 
 @dataclass
@@ -42,6 +43,7 @@ class AgentContext:
     topic_detector: TopicDetector | None = None
     research_manager: ResearchManager | None = None
     memory_manager: MemoryManager | None = None
+    publisher_manager: PublisherManager | None = None
 
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True

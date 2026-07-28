@@ -69,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MemoryAgent` in AgentManager between Research and Rewrite
 - Analytics section `memory`; logs: `logs/memory.log`
 - README / knowledge: Long-Term Memory and Knowledge Graph
+- Multi-platform publishing under `src/publishers/` (`PublisherManager`, queue.db, RetryManager)
+- Adapters: Telegram (existing), WordPress, Dzen stub, VK, Webhook
+- Analytics section `platforms`; README / knowledge publisher docs
+- Config: `PUBLISHERS`, `publish_max_attempts`, `publish_retry_base_delay`
 
 ## [0.1.0] - TBD
 

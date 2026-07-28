@@ -68,6 +68,7 @@ def to_pipeline_context(context: AgentContext) -> PipelineContext:
         duplicate_detector=context.duplicate_detector,
         publication_history=context.publication_history,
         topic_detector=context.topic_detector,
+        publisher_manager=context.publisher_manager,
         rss_feeds=list(context.rss_feeds),
         enable_rewrite=context.enable_rewrite,
         enable_title=context.enable_title,

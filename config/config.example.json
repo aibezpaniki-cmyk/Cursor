@@ -52,5 +52,40 @@
   "HTML": {
     "enabled": true,
     "timeout": 30
+  },
+  "publish_max_attempts": 3,
+  "publish_retry_base_delay": 30,
+  "PUBLISHERS": {
+    "telegram": {
+      "enabled": true,
+      "timeout": 30
+    },
+    "wordpress": {
+      "enabled": false,
+      "base_url": "https://example.com",
+      "username": "YOUR_WP_USER",
+      "app_password": "YOUR_WP_APP_PASSWORD",
+      "status": "publish",
+      "timeout": 30
+    },
+    "dzen": {
+      "enabled": false,
+      "channel_id": "",
+      "api_token": "",
+      "endpoint": "",
+      "timeout": 30
+    },
+    "vk": {
+      "enabled": false,
+      "access_token": "YOUR_VK_ACCESS_TOKEN",
+      "owner_id": "-123456789",
+      "from_group": 1,
+      "timeout": 30
+    },
+    "webhook": {
+      "enabled": false,
+      "url": "https://hooks.example.com/telegram-ai-publisher",
+      "timeout": 30
+    }
   }
 }

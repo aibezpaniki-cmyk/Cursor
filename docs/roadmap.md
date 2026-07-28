@@ -13,11 +13,11 @@
 - Multi-Agent System
 - Multi Parser Layer
 - Long-Term Memory / Knowledge Graph
+- Multi-Platform Publishing
 
 ## Next
 
 - Scheduler
-- Multi-platform: Дзен, VK, WordPress
 - Image generation/preparation
 - Packaging / Docker / CI
 

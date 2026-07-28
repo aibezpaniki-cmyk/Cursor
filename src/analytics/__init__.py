@@ -16,6 +16,7 @@ from logger import get_logger
 
 if TYPE_CHECKING:
     from memory.memory_manager import MemoryManager
+    from publishers.publisher_manager import PublisherManager
 
 
 class AnalyticsService:
@@ -26,11 +27,13 @@ class AnalyticsService:
         db_path: str | Path,
         report_path: str | Path,
         memory_db_path: str | Path | None = None,
+        queue_db_path: str | Path | None = None,
     ) -> None:
         self.logger = get_logger()
         self.history = PublicationHistory(db_path)
         self.report_path = Path(report_path)
         self.memory_db_path = Path(memory_db_path) if memory_db_path else None
+        self.queue_db_path = Path(queue_db_path) if queue_db_path else None
         self.topic_detector = TopicDetector()
         self.style_analyzer = StyleAnalyzer()
         self.statistics = Statistics(
@@ -40,11 +43,17 @@ class AnalyticsService:
         )
         self.recommendations = Recommendations()
         self.memory_manager: MemoryManager | None = None
+        self.publisher_manager: PublisherManager | None = None
 
     def attach_memory(self, memory_manager: MemoryManager) -> None:
         """Attach an initialized MemoryManager for Memory analytics section."""
         self.memory_manager = memory_manager
         self.statistics.memory_manager = memory_manager
+
+    def attach_publishers(self, publisher_manager: PublisherManager) -> None:
+        """Attach PublisherManager for Platforms analytics section."""
+        self.publisher_manager = publisher_manager
+        self.statistics.publisher_manager = publisher_manager
 
     def initialize(self) -> bool:
         """Initialize persistence used by analytics."""
@@ -58,6 +67,15 @@ class AnalyticsService:
                     self.attach_memory(manager)
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("Analytics: memory attach skipped (%s)", exc)
+        if self.publisher_manager is None and self.queue_db_path is not None:
+            try:
+                from publishers import PublisherManager
+
+                manager = PublisherManager(queue_db_path=self.queue_db_path)
+                if manager.initialize():
+                    self.attach_publishers(manager)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning("Analytics: publishers attach skipped (%s)", exc)
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
         if not self.report_path.exists():
             self._write_report(
@@ -72,6 +90,7 @@ class AnalyticsService:
                     "topics": {},
                     "style": {},
                     "memory": {},
+                    "platforms": {},
                     "recommendations": [],
                     "run_stats": {},
                 }

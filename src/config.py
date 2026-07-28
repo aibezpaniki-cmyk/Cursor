@@ -97,6 +97,15 @@ class Config:
             default_timeout=30,
             require_api_key=False,
         )
+        self.publishers: dict[str, Any] = self._parse_publishers(
+            self._data.get("PUBLISHERS", {})
+        )
+        self.publish_max_attempts: int = int(
+            self._data.get("publish_max_attempts", 3) or 3
+        )
+        self.publish_retry_base_delay: float = float(
+            self._data.get("publish_retry_base_delay", 30) or 30
+        )
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -192,6 +201,12 @@ class Config:
                     f"File: {self.path}"
                 )
 
+        if "PUBLISHERS" in self._data and not isinstance(self._data["PUBLISHERS"], dict):
+            raise ConfigError(
+                "PUBLISHERS must be a JSON object of platform settings.\n"
+                f"File: {self.path}"
+            )
+
     @staticmethod
     def _as_bool(value: Any) -> bool:
         if isinstance(value, bool):
@@ -275,6 +290,24 @@ class Config:
             result.setdefault("api_key", "")
         return result
 
+    @classmethod
+    def _parse_publishers(cls, raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            return {}
+        parsed: dict[str, Any] = {}
+        for name, settings in raw.items():
+            key = str(name).strip().lower()
+            if not key:
+                continue
+            if isinstance(settings, dict):
+                item = dict(settings)
+                if "enabled" in item:
+                    item["enabled"] = cls._as_bool(item.get("enabled"))
+                parsed[key] = item
+            else:
+                parsed[key] = {"enabled": False}
+        return parsed
+
     @staticmethod
     def _mask_secret(value: str) -> str:
         text = str(value or "")
@@ -302,6 +335,25 @@ class Config:
                 safe["api_key"] = self._mask_secret(str(safe["api_key"]))
             return safe
 
+        def mask_publisher(section: dict[str, Any]) -> dict[str, Any]:
+            safe = dict(section)
+            for key in (
+                "api_key",
+                "api_token",
+                "access_token",
+                "app_password",
+                "password",
+                "bot_token",
+            ):
+                if safe.get(key):
+                    safe[key] = self._mask_secret(str(safe[key]))
+            return safe
+
+        publishers = {
+            name: mask_publisher(settings)
+            for name, settings in self.publishers.items()
+        }
+
         return {
             "BOT_TOKEN": masked,
             "CHANNEL_ID": self.channel_id,
@@ -319,5 +371,8 @@ class Config:
             "FIRECRAWL": mask_parser(self.firecrawl),
             "SCRAPECREATORS": mask_parser(self.scrapecreators),
             "HTML": mask_parser(self.html_parser),
+            "PUBLISHERS": publishers,
+            "publish_max_attempts": self.publish_max_attempts,
+            "publish_retry_base_delay": self.publish_retry_base_delay,
             "RSS_FEEDS": list(self.rss_feeds),
         }

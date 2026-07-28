@@ -15,6 +15,7 @@
 | [parsers](parsers/README.md) | Multi Parser Layer |
 | [memory](memory/README.md) | Long-Term Memory |
 | [knowledge_graph](knowledge_graph/README.md) | Knowledge Graph |
+| [publishers](publishers/README.md) | Multi-Platform Publishing |
 | [prompts](prompts/README.md) | PromptManager и шаблоны |
 | [quality](quality/README.md) | Quality Control и дедупликация |
 | [analytics](analytics/README.md) | AI Memory и статистика |

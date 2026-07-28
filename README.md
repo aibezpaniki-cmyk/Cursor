@@ -194,6 +194,39 @@ flowchart TD
 
 ---
 
+## Multi-Platform Publishing
+
+Универсальная публикация через `src/publishers/`:
+
+```text
+Telegram · WordPress · Dzen · VK · Webhook
+```
+
+```mermaid
+flowchart TD
+  Pub[Ready Publication] --> PM[PublisherManager]
+  PM --> Q[(queue.db)]
+  Q --> TG[Telegram]
+  Q --> WP[WordPress]
+  Q --> DZ[Dzen]
+  Q --> VK[VK]
+  Q --> WH[Webhook]
+  TG --> R[PublicationResult]
+  WP --> R
+  DZ --> R
+  VK --> R
+  WH --> R
+```
+
+- Очередь: `data/queue.db` (`pending` / `processing` / `published` / `failed` / `retry`)
+- `RetryManager` — экспоненциальные повторы
+- Telegram использует существующий `TelegramPublisher` через адаптер
+- Analytics: раздел `platforms`
+
+Документы: [docs/publishers.md](docs/publishers.md), [knowledge/publishers/README.md](knowledge/publishers/README.md)
+
+---
+
 ## Возможности
 
 - RSS / Atom ingestion
@@ -201,13 +234,14 @@ flowchart TD
 - AI rewrite с fallback провайдеров
 - File-based prompts
 - Quality Control + duplicate detection
+- Multi-platform publishing (Telegram / WordPress / Dzen / VK / Webhook)
 - Telegram Bot API publishing (`requests`)
 - AI Memory + recommendations
 - Multi-Agent System (`AgentManager`)
 - Long-term Memory + Knowledge Graph (`data/memory.db`)
 - Knowledge Base для разработчиков и агентов
 
-Планируется: scheduler, Дзен/VK/WordPress, image pipeline, CI/Docker.
+Планируется: scheduler, image pipeline, CI/Docker.
 
 ---
 
@@ -224,11 +258,11 @@ flowchart TD
 - Multi-Agent System (`src/agents/`)
 - Multi Parser Layer (`src/parsers/`)
 - Long-Term Memory + Knowledge Graph (`src/memory/`)
+- Multi-Platform Publishing (`src/publishers/`)
 
 ### Далее
 
 - Scheduler
-- Multi-platform publishers
 - Image generation
 - Packaging / CI
 
@@ -244,6 +278,7 @@ flowchart TD
 - `src/agents/` — multi-agent слой
 - `src/parsers/` — multi-parser слой
 - `src/memory/` — long-term memory / knowledge graph
+- `src/publishers/` — multi-platform publishing
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов
@@ -251,6 +286,7 @@ flowchart TD
 - `analytics/` — отчёты
 - `cache/` — кэш спарсенных URL
 - `data/memory.db` — память сущностей и связей
+- `data/queue.db` — очередь публикаций
 - `logs/agents.log` / `logs/memory.log`
 
 ---

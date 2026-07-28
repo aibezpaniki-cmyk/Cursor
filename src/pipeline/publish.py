@@ -1,4 +1,4 @@
-"""Publish stage — send to Telegram and persist status."""
+"""Publish stage — multi-platform publish with Telegram-compatible persistence."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pipeline.base import PipelineContext, PipelineStage
 
 
 class PublishStage(PipelineStage):
-    """Publish the current publication to Telegram and store the result."""
+    """Publish the current publication via PublisherManager or Telegram fallback."""
 
     name = "publish"
 
@@ -39,16 +39,35 @@ class PublishStage(PipelineStage):
             )
             return context
 
-        message = format_telegram_message(publication)
         self.logger.info("PublishStage: sending %s", publication.url)
 
-        if context.publisher.send_message(message):
+        success = False
+        notes = publication.metadata.get("summary", publication.published)
+        if context.publisher_manager is not None:
+            results = context.publisher_manager.publish(publication)
+            context.extras["platform_results"] = [item.to_dict() for item in results]
+            context.extras["platform_stats"] = context.publisher_manager.platform_stats()
+            success = context.publisher_manager.any_published(results)
+            if not success:
+                notes = "multi-platform publish failed"
+            else:
+                published_platforms = [
+                    item.platform for item in results if item.status == "published"
+                ]
+                notes = f"platforms={','.join(published_platforms)}"
+        else:
+            message = format_telegram_message(publication)
+            success = bool(context.publisher.send_message(message))
+            if not success:
+                notes = "telegram send_message failed"
+
+        if success:
             saved = context.database.add_publication(
                 source=publication.source,
                 title=publication.title,
                 url=publication.url,
                 status="success",
-                notes=publication.metadata.get("summary", publication.published),
+                notes=str(notes or ""),
             )
             stored = context.duplicate_detector.save_article(
                 title=publication.title,
@@ -80,10 +99,10 @@ class PublishStage(PipelineStage):
             title=publication.title,
             url=publication.url,
             status="failed",
-            notes="telegram send_message failed",
+            notes=str(notes or "publish failed"),
         )
         context.stats["errors"] += 1
-        self.logger.error("PublishStage: telegram send failed for %s", publication.url)
+        self.logger.error("PublishStage: publish failed for %s", publication.url)
         return context
 
     def _remember(self, context: PipelineContext) -> bool:

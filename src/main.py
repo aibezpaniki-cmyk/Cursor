@@ -22,6 +22,7 @@ from parsers import ParserManager, ResearchManager
 from pipeline.base import PipelineContext
 from pipeline.manager import PipelineManager
 from providers.provider_manager import ProviderManager
+from publishers import PublisherManager
 from quality.duplicate_detector import DuplicateDetector
 from quality.quality_checker import QualityChecker
 from telegram import TelegramPublisher
@@ -47,6 +48,7 @@ def build_analytics(root: Path, db_path: Path) -> AnalyticsService:
         db_path=db_path,
         report_path=root / "analytics" / "report.json",
         memory_db_path=root / "data" / "memory.db",
+        queue_db_path=root / "data" / "queue.db",
     )
 
 
@@ -92,6 +94,20 @@ def build_runtime(
         bot_token=config.bot_token,
         channel_id=config.channel_id,
     )
+    publisher_manager = PublisherManager(
+        publishers_config=config.publishers,
+        bot_token=config.bot_token,
+        channel_id=config.channel_id,
+        telegram_client=publisher,
+        queue_db_path=ROOT / "data" / "queue.db",
+        max_attempts=config.publish_max_attempts,
+        base_delay_seconds=config.publish_retry_base_delay,
+    )
+    if not publisher_manager.initialize():
+        logger.error("PublisherManager initialization failed.")
+        return 1
+    analytics.attach_publishers(publisher_manager)
+
     provider_manager = ProviderManager(
         ai_providers=config.ai_providers,
         prompts_dir=ROOT / "prompts",
@@ -117,6 +133,7 @@ def build_runtime(
         provider_manager,
         research_manager,
         memory_manager,
+        publisher_manager,
     )
 
 
@@ -143,6 +160,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         provider_manager,
         _research_manager,
         _memory_manager,
+        publisher_manager,
     ) = runtime
 
     context = PipelineContext(
@@ -153,6 +171,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         duplicate_detector=duplicate_detector,
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
+        publisher_manager=publisher_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
@@ -181,6 +200,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         provider_manager,
         research_manager,
         memory_manager,
+        publisher_manager,
     ) = runtime
 
     context = AgentContext(
@@ -194,6 +214,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         topic_detector=analytics.topic_detector,
         research_manager=research_manager,
         memory_manager=memory_manager,
+        publisher_manager=publisher_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
