@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 from logger import get_logger
@@ -9,6 +10,7 @@ from providers.base_provider import BaseProvider
 from providers.huggingface_provider import HuggingFaceProvider
 from providers.hydra_provider import HydraProvider
 from providers.openrouter_provider import OpenRouterProvider
+from providers.prompt_manager import PromptManager, PromptNotFoundError
 from providers.settings import ProviderConfig
 
 if TYPE_CHECKING:
@@ -19,6 +21,8 @@ class ProviderManager:
     """
     Try AI providers in order until one succeeds.
 
+    Prompt text is loaded via ``PromptManager`` (no hardcoded prompts).
+
     Fallback chain:
     1. OpenRouter
     2. Hydra
@@ -27,10 +31,17 @@ class ProviderManager:
     """
 
     CHAIN = ("openrouter", "hydra", "huggingface")
+    DEFAULT_PROMPT = "telegram"
 
-    def __init__(self, ai_providers: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        ai_providers: dict[str, Any] | None = None,
+        prompts_dir: str | Path | None = None,
+        prompt_manager: PromptManager | None = None,
+    ) -> None:
         self.logger = get_logger()
         self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
+        self.prompt_manager = prompt_manager or PromptManager(prompts_dir)
         self._providers = self._build_providers()
 
     def _build_providers(self) -> list[tuple[str, BaseProvider]]:
@@ -60,15 +71,45 @@ class ProviderManager:
             )
         return providers
 
-    def rewrite(self, publication: Publication) -> Publication:
+    def _build_variables(self, publication: Publication) -> dict[str, str]:
+        return {
+            "text": getattr(publication, "text", "") or "",
+            "title": getattr(publication, "title", "") or "",
+            "source": getattr(publication, "source", "") or "",
+            "url": getattr(publication, "url", "") or "",
+            "date": getattr(publication, "published", "") or "",
+        }
+
+    def rewrite(
+        self,
+        publication: Publication,
+        prompt: str = DEFAULT_PROMPT,
+    ) -> Publication:
         """
         Rewrite ``publication.text`` using the first available provider.
 
-        On total failure returns the original publication so the pipeline
-        can continue.
+        ``prompt`` is a template name from ``prompts/`` (for example
+        ``telegram``, ``summary``). On total failure returns the original
+        publication so the pipeline can continue.
         """
         if publication is None:
             self.logger.error("ProviderManager.rewrite failed: publication is None")
+            return publication
+
+        try:
+            rendered_prompt = self.prompt_manager.render(
+                prompt,
+                self._build_variables(publication),
+            )
+        except PromptNotFoundError as exc:
+            self.logger.error("ProviderManager: %s", exc)
+            return publication
+        except Exception as exc:  # noqa: BLE001
+            self.logger.exception(
+                "ProviderManager: failed to render prompt %s: %s",
+                prompt,
+                exc,
+            )
             return publication
 
         if not self._providers:
@@ -79,8 +120,12 @@ class ProviderManager:
 
         for name, provider in self._providers:
             try:
-                self.logger.info("ProviderManager: trying provider %s", name)
-                result = provider.rewrite(publication)
+                self.logger.info(
+                    "ProviderManager: trying provider %s (prompt=%s)",
+                    name,
+                    prompt,
+                )
+                result = provider.rewrite(publication, rendered_prompt)
                 if result is None:
                     self.logger.error(
                         "ProviderManager: %s returned None, trying next",

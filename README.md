@@ -113,7 +113,14 @@ telegram-ai-publisher/
 │   └── publisher.db        # SQLite DB (created at runtime)
 ├── logs/                   # Application logs
 ├── images/                 # Generated or prepared images
-├── prompts/                # Prompt templates for rewrite / generation
+├── prompts/                # Prompt templates (*.txt)
+│   ├── telegram.txt
+│   ├── dzen.txt
+│   ├── vk.txt
+│   ├── wordpress.txt
+│   ├── summary.txt
+│   ├── title.txt
+│   └── seo.txt
 ├── src/
 │   ├── main.py             # Application entry point
 │   ├── config.py           # Configuration loading
@@ -130,7 +137,7 @@ telegram-ai-publisher/
 │   │   ├── huggingface_provider.py
 │   │   ├── provider_factory.py
 │   │   ├── provider_manager.py
-│   │   ├── prompt.py
+│   │   ├── prompt_manager.py
 │   │   └── settings.py
 │   ├── telegram.py         # Telegram publisher adapter
 │   ├── rewrite.py          # Text rewriting
@@ -138,6 +145,7 @@ telegram-ai-publisher/
 │   ├── scheduler.py        # Scheduling / orchestration
 │   └── utils.py            # Shared helpers
 └── tests/                  # Automated tests
+    └── test_prompt_manager.py
 ```
 
 ---
@@ -393,8 +401,16 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 (Telegram и будущие платформы).
 
 Сейчас процессор маппит `RSSEntry` → `Publication`, затем вызывает
-`ProviderManager.rewrite(publication)`. Конкретный AI-бэкенд Processor
-**не выбирает** — этим занимается менеджер с цепочкой fallback.
+`ProviderManager.rewrite(publication, prompt=...)`. Конкретный AI-бэкенд
+Processor **не выбирает** — этим занимается менеджер с цепочкой fallback.
+
+Можно выбрать шаблон промпта:
+
+```python
+processor.rewrite(publication, prompt="telegram")
+processor.rewrite(publication, prompt="summary")
+processor.process(entry, prompt="seo")
+```
 
 AI меняет только `publication.text`. Остальные поля сохраняются.
 
@@ -428,13 +444,14 @@ AI меняет только `publication.text`. Остальные поля с�
 
 ### ProviderManager
 
-`Processor` вызывает только:
+`Processor` вызывает:
 
 ```python
-publication = provider_manager.rewrite(publication)
+publication = provider_manager.rewrite(publication, prompt="telegram")
 ```
 
-`ProviderManager` сам выбирает первый доступный провайдер.
+`ProviderManager` загружает готовый prompt через `PromptManager` и сам
+выбирает первый доступный AI-провайдер. Промпты **не хранятся** в Python-коде.
 
 ### Fallback
 
@@ -460,11 +477,13 @@ RSSEntry
 Processor  ──► Publication
    │
    ▼
-ProviderManager.rewrite()
+ProviderManager.rewrite(prompt_name)
    │
-   ├─ OpenRouterProvider   (OpenAI-compatible)
-   ├─ HydraProvider        (OpenAI-compatible)
-   └─ HuggingFaceProvider  (Inference API / OpenAI-compatible)
+   ▼
+PromptManager.render()  ← prompts/*.txt + {{text}}/{{title}}/...
+   │
+   ▼
+AI providers (OpenRouter → Hydra → HuggingFace)
    │
    ▼
 publication.text (только это поле меняется)
@@ -477,15 +496,56 @@ Telegram / Database
 
 | Файл | Назначение |
 |------|------------|
-| `base_provider.py` | абстрактный `BaseProvider.rewrite()` |
+| `base_provider.py` | абстрактный `BaseProvider.rewrite(publication, prompt)` |
 | `openrouter_provider.py` | OpenRouter |
 | `hydra_provider.py` | Hydra AI |
 | `huggingface_provider.py` | HuggingFace Inference API |
 | `provider_manager.py` | автовыбор + fallback |
 | `provider_factory.py` | ручной выбор одного провайдера |
+| `prompt_manager.py` | загрузка / кэш / рендер шаблонов |
 | `mock_provider.py` | no-op (для тестов) |
-| `prompt.py` | общий prompt для rewrite |
 | `settings.py` | `ProviderConfig` + OpenAI-compatible helper |
+
+### PromptManager
+
+`src/providers/prompt_manager.py` читает UTF-8 шаблоны из каталога `prompts/`.
+
+Возможности:
+
+- загрузка prompt по имени (`telegram` → `prompts/telegram.txt`)
+- кэширование содержимого в памяти
+- авто-перечитывание файла при изменении mtime
+- подстановка переменных `{{text}}`, `{{title}}`, `{{source}}`, `{{url}}`, `{{date}}`
+- `PromptNotFoundError`, если файл отсутствует
+
+Структура:
+
+```text
+prompts/
+├── telegram.txt
+├── dzen.txt
+├── vk.txt
+├── wordpress.txt
+├── summary.txt
+├── title.txt
+└── seo.txt
+```
+
+Пример создания нового prompt:
+
+1. Создайте файл `prompts/my_style.txt`
+2. Добавьте инструкции и переменные, например `{{text}}`
+3. Вызовите:
+
+```python
+processor.rewrite(publication, prompt="my_style")
+```
+
+Запуск тестов PromptManager:
+
+```bash
+python -m unittest tests.test_prompt_manager -v
+```
 
 ### Конфиг
 
@@ -524,8 +584,8 @@ cp config/config.example.json config/config.json
 }
 ```
 
-Промпт для AI: переписать текст как новость для Telegram (факты сохранить,
-без выдумок, читаемо, без воды, ≤120 слов, нейтральный стиль).
+Промпт для AI берётся из `prompts/*.txt` через `PromptManager`
+(не хардкодится в Python).
 
 ---
 
@@ -547,6 +607,7 @@ cp config/config.example.json config/config.json
 - [x] Processor content layer (`Publication`)
 - [x] AI provider architecture (`providers/`, `mock`)
 - [x] Real AI providers + ProviderManager fallback
+- [x] PromptManager + file-based prompt templates
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher
@@ -560,7 +621,7 @@ cp config/config.example.json config/config.json
 
 - [ ] Text rewrite module
 - [ ] Image preparation module
-- [ ] Prompt templates in `prompts/`
+- [x] Prompt templates in `prompts/`
 
 ### Phase 4 — Multi-platform
 

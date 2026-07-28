@@ -22,10 +22,11 @@ class MockProvider(BaseProvider):
     def __init__(self) -> None:
         self.logger = get_logger()
 
-    def rewrite(self, publication: Publication) -> Publication:
+    def rewrite(self, publication: Publication, prompt: str = "") -> Publication:
         """Return ``publication`` as-is without modifications."""
         self.logger.debug(
-            "MockProvider.rewrite: passthrough for url=%s",
+            "MockProvider.rewrite: passthrough for url=%s (prompt_len=%s)",
             getattr(publication, "url", None),
+            len(prompt or ""),
         )
         return publication

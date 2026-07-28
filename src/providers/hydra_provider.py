@@ -20,13 +20,12 @@ class HydraProvider(BaseProvider):
         self.config = config
         self.logger = get_logger()
 
-    def rewrite(self, publication: Publication) -> Publication:
+    def rewrite(self, publication: Publication, prompt: str) -> Publication:
         """Return a copy of ``publication`` with rewritten ``text`` only."""
-        source = (publication.text or publication.title or "").strip()
         rewritten = openai_chat_rewrite(
             provider_name="hydra",
             config=self.config,
-            source_text=source,
+            prompt=prompt,
         )
         updated = replace(publication, text=rewritten)
         self.logger.info("HydraProvider rewrite succeeded: %s", publication.url)

@@ -20,13 +20,12 @@ class OpenRouterProvider(BaseProvider):
         self.config = config
         self.logger = get_logger()
 
-    def rewrite(self, publication: Publication) -> Publication:
+    def rewrite(self, publication: Publication, prompt: str) -> Publication:
         """Return a copy of ``publication`` with rewritten ``text`` only."""
-        source = (publication.text or publication.title or "").strip()
         rewritten = openai_chat_rewrite(
             provider_name="openrouter",
             config=self.config,
-            source_text=source,
+            prompt=prompt,
             extra_headers={
                 "HTTP-Referer": "https://github.com/telegram-ai-publisher",
                 "X-Title": "telegram-ai-publisher",

@@ -9,7 +9,6 @@ import requests
 
 from logger import get_logger
 from providers.base_provider import BaseProvider
-from providers.prompt import REWRITE_SYSTEM_PROMPT
 from providers.settings import ProviderConfig, openai_chat_rewrite
 
 if TYPE_CHECKING:
@@ -29,17 +28,16 @@ class HuggingFaceProvider(BaseProvider):
         self.config = config
         self.logger = get_logger()
 
-    def rewrite(self, publication: Publication) -> Publication:
+    def rewrite(self, publication: Publication, prompt: str) -> Publication:
         """Return a copy of ``publication`` with rewritten ``text`` only."""
-        source = (publication.text or publication.title or "").strip()
         if self._is_openai_compatible():
             rewritten = openai_chat_rewrite(
                 provider_name="huggingface",
                 config=self.config,
-                source_text=source,
+                prompt=prompt,
             )
         else:
-            rewritten = self._inference_api_rewrite(source)
+            rewritten = self._inference_api_rewrite(prompt)
 
         updated = replace(publication, text=rewritten)
         self.logger.info("HuggingFaceProvider rewrite succeeded: %s", publication.url)
@@ -49,9 +47,9 @@ class HuggingFaceProvider(BaseProvider):
         base = self.config.base_url.lower()
         return base.endswith("/v1") or "/v1/" in f"{base}/"
 
-    def _inference_api_rewrite(self, source_text: str) -> str:
-        if not source_text.strip():
-            raise RuntimeError("huggingface: source text is empty")
+    def _inference_api_rewrite(self, prompt: str) -> str:
+        if not str(prompt or "").strip():
+            raise RuntimeError("huggingface: prompt is empty")
 
         base = self.config.base_url.rstrip("/")
         if base.endswith("/models"):
@@ -59,10 +57,6 @@ class HuggingFaceProvider(BaseProvider):
         else:
             url = f"{base}/models/{self.config.model}"
 
-        prompt = (
-            f"{REWRITE_SYSTEM_PROMPT}\n\n"
-            f"Текст:\n{source_text}"
-        )
         headers = {
             "Authorization": f"Bearer {self.config.api_key}",
             "Content-Type": "application/json",

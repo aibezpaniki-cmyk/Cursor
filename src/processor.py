@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from logger import get_logger
@@ -34,17 +35,50 @@ class Processor:
     Universal content processing entry point.
 
     Maps ``RSSEntry`` → ``Publication``, then asks ``ProviderManager``
-    to rewrite text. Processor does not choose a concrete AI backend.
+    to rewrite text with a named prompt template.
     """
 
-    def __init__(self, ai_providers: dict[str, Any] | None = None) -> None:
-        self.logger = get_logger()
-        self.manager = ProviderManager(ai_providers)
+    DEFAULT_PROMPT = "telegram"
 
-    def process(self, entry: RSSEntry) -> Publication | None:
+    def __init__(
+        self,
+        ai_providers: dict[str, Any] | None = None,
+        prompts_dir: str | Path | None = None,
+        default_prompt: str = DEFAULT_PROMPT,
+    ) -> None:
+        self.logger = get_logger()
+        self.default_prompt = (default_prompt or self.DEFAULT_PROMPT).strip() or (
+            self.DEFAULT_PROMPT
+        )
+        self.manager = ProviderManager(
+            ai_providers=ai_providers,
+            prompts_dir=prompts_dir,
+        )
+
+    def rewrite(
+        self,
+        publication: Publication,
+        prompt: str | None = None,
+    ) -> Publication:
+        """
+        Rewrite an existing publication using a prompt template name.
+
+        Examples:
+            ``processor.rewrite(publication, prompt="telegram")``
+            ``processor.rewrite(publication, prompt="summary")``
+        """
+        prompt_name = (prompt or self.default_prompt).strip() or self.default_prompt
+        return self.manager.rewrite(publication, prompt=prompt_name)
+
+    def process(
+        self,
+        entry: RSSEntry,
+        prompt: str | None = None,
+    ) -> Publication | None:
         """
         Convert an RSS entry into a ``Publication`` and run AI rewrite.
 
+        ``prompt`` selects a template from ``prompts/`` (default: telegram).
         Returns ``None`` if the entry cannot be processed.
         """
         try:
@@ -72,7 +106,7 @@ class Processor:
                 )
                 return None
 
-            publication = self.manager.rewrite(publication)
+            publication = self.rewrite(publication, prompt=prompt)
 
             self.logger.debug(
                 "Processed RSS entry into Publication: %s",

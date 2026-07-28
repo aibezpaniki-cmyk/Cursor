@@ -8,7 +8,6 @@ from typing import Any
 import requests
 
 from logger import get_logger
-from providers.prompt import REWRITE_SYSTEM_PROMPT
 
 
 @dataclass(slots=True)
@@ -43,17 +42,18 @@ def openai_chat_rewrite(
     *,
     provider_name: str,
     config: ProviderConfig,
-    source_text: str,
+    prompt: str,
     extra_headers: dict[str, str] | None = None,
 ) -> str:
     """
     Call an OpenAI-compatible ``/chat/completions`` endpoint.
 
-    Returns rewritten text or raises ``RuntimeError`` on failure.
+    ``prompt`` is the fully rendered template from ``PromptManager``.
+    Returns model output text or raises ``RuntimeError`` on failure.
     """
     logger = get_logger()
-    if not source_text.strip():
-        raise RuntimeError(f"{provider_name}: source text is empty")
+    if not str(prompt or "").strip():
+        raise RuntimeError(f"{provider_name}: prompt is empty")
 
     url = f"{config.base_url}/chat/completions"
     headers = {
@@ -66,8 +66,14 @@ def openai_chat_rewrite(
     payload = {
         "model": config.model,
         "messages": [
-            {"role": "system", "content": REWRITE_SYSTEM_PROMPT},
-            {"role": "user", "content": source_text},
+            {
+                "role": "system",
+                "content": (
+                    "Follow the user instructions exactly. "
+                    "Return only the final result text without explanations."
+                ),
+            },
+            {"role": "user", "content": prompt},
         ],
         "temperature": 0.3,
     }

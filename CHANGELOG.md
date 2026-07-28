@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ProviderManager` automatic fallback chain
 - Multi-provider settings in `config/config.example.json` (`AI_PROVIDERS`)
 - README sections: ProviderManager and Fallback
+- `PromptManager` with file-based templates, cache, and auto-reload
+- Prompt templates under `prompts/` (telegram, dzen, vk, wordpress, summary, title, seo)
+- Processor / ProviderManager accept `prompt=` template name
+- Unit tests: `tests/test_prompt_manager.py`
 
 ## [0.1.0] - TBD
 

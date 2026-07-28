@@ -14,16 +14,21 @@ class BaseProvider(ABC):
     Contract for every AI provider adapter.
 
     Concrete providers must implement ``rewrite`` and return a
-    ``Publication``. New providers should be registered in
-    ``ProviderFactory`` so ``Processor`` / ``main`` stay unchanged.
+    ``Publication``. The rendered prompt text is supplied by
+    ``ProviderManager`` / ``PromptManager``.
     """
 
     @abstractmethod
-    def rewrite(self, publication: Publication) -> Publication:
+    def rewrite(
+        self,
+        publication: Publication,
+        prompt: str,
+    ) -> Publication:
         """
-        Transform or enrich a publication.
+        Transform ``publication`` using the provided prompt text.
 
-        Implementations may rewrite text, title, tags, metadata, etc.
-        Must always return a ``Publication`` instance.
+        Implementations should change only ``publication.text`` unless a
+        future feature explicitly requires more. Must return a
+        ``Publication`` instance.
         """
         raise NotImplementedError
