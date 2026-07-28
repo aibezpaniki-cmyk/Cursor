@@ -28,19 +28,19 @@ Everything should remain **free to run** and easy to extend.
 
 ## Features
 
-### Available now (Telegram)
+### Available now
 
 - JSON configuration with required-field validation
 - Unified logging (console + `logs/app.log`)
 - SQLite publication storage (`data/publisher.db`)
 - RSS / Atom feed reader (`feedparser`, multi-feed)
+- End-to-end pipeline: RSS → dedup → Telegram → Database
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
 
 ### Planned next
 
-- Deduplication against the database
 - AI-assisted text rewriting (via free/local providers where possible)
 - Image preparation for posts
 - Scheduled publishing
@@ -203,14 +203,14 @@ cp config/config.example.json config/config.json
 python src/main.py
 ```
 
-При успешном запуске:
+При успешном запуске выполняется полный цикл:
 
-1. Инициализируется SQLite-база (`data/publisher.db`)
-2. В лог пишется число публикаций в базе
-3. Загружаются RSS-ленты из `RSS_FEEDS`
-4. В лог пишется число лент и найденных записей
-
-Публикация в Telegram на этом этапе из `main.py` не выполняется.
+1. Загрузка конфигурации и логгера
+2. Инициализация SQLite (`data/publisher.db`)
+3. Чтение RSS-лент
+4. Публикация новых записей в Telegram
+5. Сохранение результата в базу (`success` / `failed`)
+6. Итоговая статистика в логе
 
 Логи пишутся в консоль и в `logs/app.log`.
 
@@ -241,7 +241,7 @@ data/publisher.db
 | `title`        | TEXT    | Заголовок                                     |
 | `url`          | TEXT    | Уникальный URL публикации (`UNIQUE`)          |
 | `published_at` | TEXT    | Время записи в ISO-8601 (UTC)                 |
-| `status`       | TEXT    | Статус (например, `published`, `failed`)      |
+| `status`       | TEXT    | Статус (`success`, `failed`, …)               |
 | `notes`        | TEXT    | Произвольные заметки                          |
 
 ### API (`src/database.py`)
@@ -262,8 +262,8 @@ data/publisher.db
 ## RSS
 
 Чтение лент реализовано в `src/rss.py` через библиотеку **feedparser**.
-Фильтрация через Database и публикация в Telegram на этом этапе не выполняются —
-только загрузка и нормализация записей.
+Дальше записи проходят через дедупликацию в Database и публикацию в Telegram
+(см. раздел «Первый полный цикл работы»).
 
 ### Как добавить несколько RSS-лент
 
@@ -299,10 +299,64 @@ data/publisher.db
 
 Ошибка одной ленты логируется; остальные ленты продолжают обрабатываться.
 
-При запуске `python src/main.py` в лог выводятся:
+При запуске `python src/main.py` записи из лент участвуют в полном цикле публикации.
 
-- количество настроенных RSS-лент
-- количество найденных записей
+---
+
+## Первый полный цикл работы
+
+`main.py` связывает три готовых модуля без изменения их внутренней логики:
+
+```text
+Config → Logger → Database → RSSReader → TelegramPublisher
+                         │
+                         ▼
+              для каждой RSS-записи
+                         │
+         ┌───────────────┴───────────────┐
+         │ url уже в БД?                 │
+         ▼                               ▼
+   пропуск + лог              отправить в Telegram
+   «Пропущено                    │
+    (уже опубликовано)»   ┌──────┴──────┐
+                          ▼             ▼
+                       success       failed
+                       сохранить     сохранить
+                       в Database    в Database
+```
+
+### Шаги
+
+1. Загрузить `config/config.json`
+2. Инициализировать логгер
+3. Инициализировать `Database` (`data/publisher.db`)
+4. Инициализировать `RSSReader` из `RSS_FEEDS`
+5. Инициализировать `TelegramPublisher`
+6. Получить список записей через `RSSReader.fetch()`
+7. Для каждой записи:
+   - если `Database.is_published(url)` — пропустить
+   - иначе отправить в Telegram сообщение:
+
+```text
+📰 {title}
+
+{url}
+```
+
+   - при успехе — `add_publication(..., status="success")`
+   - при ошибке — `add_publication(..., status="failed")`
+
+### Итог в логе
+
+```text
+Всего RSS
+Новых записей
+Опубликовано
+Пропущено
+Ошибок
+```
+
+Повторный запуск не дублирует уже сохранённые URL.
 
 ---
 
@@ -320,6 +374,7 @@ data/publisher.db
 - [x] Configuration and logging
 - [x] Database / storage model
 - [x] RSS ingestion
+- [x] End-to-end publish pipeline (RSS → DB → Telegram)
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher
