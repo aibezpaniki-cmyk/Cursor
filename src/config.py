@@ -18,6 +18,7 @@ class Config:
     DEFAULTS = {
         "TIMEZONE": "UTC",
         "LOG_LEVEL": "INFO",
+        "ai_provider": "mock",
     }
 
     def __init__(self, path: str | Path) -> None:
@@ -36,6 +37,9 @@ class Config:
         self.rss_feeds: list[str] = self._parse_rss_feeds(
             self._data.get("RSS_FEEDS", [])
         )
+        self.ai_provider: str = str(
+            self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
+        ).strip().lower() or self.DEFAULTS["ai_provider"]
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -106,6 +110,17 @@ class Config:
                 f"File: {self.path}"
             )
 
+        ai_provider = str(
+            self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
+        ).strip().lower() or self.DEFAULTS["ai_provider"]
+        allowed_providers = {"mock", "huggingface", "openrouter", "gemini"}
+        if ai_provider not in allowed_providers:
+            allowed = ", ".join(sorted(allowed_providers))
+            raise ConfigError(
+                f"Invalid ai_provider: {ai_provider!r}\n"
+                f"Allowed values: {allowed}"
+            )
+
     @staticmethod
     def _parse_rss_feeds(raw: Any) -> list[str]:
         if raw is None:
@@ -128,5 +143,6 @@ class Config:
             "CHANNEL_ID": self.channel_id,
             "TIMEZONE": self.timezone,
             "LOG_LEVEL": self.log_level,
+            "ai_provider": self.ai_provider,
             "RSS_FEEDS": list(self.rss_feeds),
         }

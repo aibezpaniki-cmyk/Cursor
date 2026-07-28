@@ -35,6 +35,7 @@ Everything should remain **free to run** and easy to extend.
 - SQLite publication storage (`data/publisher.db`)
 - RSS / Atom feed reader (`feedparser`, multi-feed)
 - End-to-end pipeline: RSS → Processor → Telegram → Database
+- Pluggable AI provider architecture (`src/providers/`, default `mock`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
@@ -120,6 +121,11 @@ telegram-ai-publisher/
 │   ├── database.py         # Persistence layer
 │   ├── rss.py              # RSS / feed ingestion
 │   ├── processor.py        # Content processing layer
+│   ├── providers/          # AI provider adapters
+│   │   ├── __init__.py
+│   │   ├── base_provider.py
+│   │   ├── mock_provider.py
+│   │   └── provider_factory.py
 │   ├── telegram.py         # Telegram publisher adapter
 │   ├── rewrite.py          # Text rewriting
 │   ├── image.py            # Image preparation
@@ -190,6 +196,7 @@ cp config/config.example.json config/config.json
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
+  "ai_provider": "mock",
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
   ]
@@ -371,8 +378,10 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 превращаются в общий объект `Publication`, который уже уходит в паблишеры
 (Telegram и будущие платформы).
 
-Сейчас процессор **ничего не переписывает**: он только маппит `RSSEntry`
-в `Publication`.
+Сейчас процессор маппит `RSSEntry` → `Publication`, затем вызывает
+`provider.rewrite(publication)` через `ProviderFactory`.
+Реальный AI ещё не подключён: по умолчанию используется `MockProvider`
+(публикация возвращается без изменений).
 
 | Поле `Publication` | Сейчас                         |
 |--------------------|--------------------------------|
@@ -398,6 +407,59 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 
 ---
 
+## AI Providers
+
+Каталог `src/providers/` — плагинный слой для любых AI-бэкендов.
+
+Цель архитектуры: **подключать новых провайдеров без переписывания
+`Processor` и `main.py`**. Достаточно реализовать адаптер и зарегистрировать
+его в фабрике.
+
+```text
+config.ai_provider ──► ProviderFactory.get_provider(name)
+                              │
+                              ▼
+                         BaseProvider
+                              │
+              ┌───────────────┼────────────────┐
+              ▼               ▼                ▼
+        MockProvider   HuggingFace*      OpenRouter* / Gemini*
+        (работает)     (зарезервировано)  (зарезервировано)
+
+Processor:
+  Publication = map(RSSEntry)
+  Publication = provider.rewrite(Publication)
+```
+
+### Файлы
+
+| Файл | Назначение |
+|------|------------|
+| `base_provider.py` | абстрактный `BaseProvider.rewrite()` |
+| `mock_provider.py` | no-op провайдер (по умолчанию) |
+| `provider_factory.py` | `ProviderFactory.get_provider(name)` |
+| `__init__.py` | публичный API пакета |
+
+### Конфиг
+
+```json
+"ai_provider": "mock"
+```
+
+Поддерживаемые имена:
+
+| Значение | Статус |
+|----------|--------|
+| `mock` | реализован (без внешнего API) |
+| `huggingface` | зарезервирован → `NotImplementedError` |
+| `openrouter` | зарезервирован → `NotImplementedError` |
+| `gemini` | зарезервирован → `NotImplementedError` |
+
+Реальные HTTP-вызовы к OpenAI / HuggingFace / Gemini на этом этапе
+**не реализованы**.
+
+---
+
 ## Roadmap
 
 ### Phase 0 — Foundation
@@ -414,6 +476,7 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 - [x] RSS ingestion
 - [x] End-to-end publish pipeline (RSS → DB → Telegram)
 - [x] Processor content layer (`Publication`)
+- [x] AI provider architecture (`providers/`, `mock`)
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher

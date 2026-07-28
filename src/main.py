@@ -118,7 +118,7 @@ def main() -> int:
         bot_token=config.bot_token,
         channel_id=config.channel_id,
     )
-    processor = Processor()
+    processor = Processor(provider_name=config.ai_provider)
 
     entries = reader.fetch()
     stats = process_entries(entries, database, publisher, processor, logger)

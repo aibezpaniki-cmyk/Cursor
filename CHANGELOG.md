@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README section: first full publish cycle
 - Content `Processor` layer (`src/processor.py`) mapping RSSEntry → Publication
 - README section: Processor and future processing capabilities
+- AI provider architecture under `src/providers/` (`BaseProvider`, `MockProvider`, `ProviderFactory`)
+- Config key `ai_provider` (default `mock`)
+- README section: AI Providers
 
 ## [0.1.0] - TBD
 

@@ -3,6 +3,7 @@
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
+  "ai_provider": "mock",
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
   ]
