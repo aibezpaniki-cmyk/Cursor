@@ -44,6 +44,7 @@ class AgentContext:
     research_manager: ResearchManager | None = None
     memory_manager: MemoryManager | None = None
     publisher_manager: PublisherManager | None = None
+    content_manager: Any | None = None
 
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True

@@ -15,6 +15,7 @@ from analytics.topic_detector import TopicDetector
 from logger import get_logger
 
 if TYPE_CHECKING:
+    from content_studio import ContentManager
     from memory.memory_manager import MemoryManager
     from publishers.publisher_manager import PublisherManager
 
@@ -44,6 +45,7 @@ class AnalyticsService:
         self.recommendations = Recommendations()
         self.memory_manager: MemoryManager | None = None
         self.publisher_manager: PublisherManager | None = None
+        self.content_manager: ContentManager | None = None
 
     def attach_memory(self, memory_manager: MemoryManager) -> None:
         """Attach an initialized MemoryManager for Memory analytics section."""
@@ -54,6 +56,11 @@ class AnalyticsService:
         """Attach PublisherManager for Platforms analytics section."""
         self.publisher_manager = publisher_manager
         self.statistics.publisher_manager = publisher_manager
+
+    def attach_content_studio(self, content_manager: ContentManager) -> None:
+        """Attach ContentManager for Content Studio analytics section."""
+        self.content_manager = content_manager
+        self.statistics.content_manager = content_manager
 
     def initialize(self) -> bool:
         """Initialize persistence used by analytics."""
@@ -76,6 +83,13 @@ class AnalyticsService:
                     self.attach_publishers(manager)
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("Analytics: publishers attach skipped (%s)", exc)
+        if self.content_manager is None:
+            try:
+                from content_studio import ContentManager
+
+                self.attach_content_studio(ContentManager(enabled=True))
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning("Analytics: content studio attach skipped (%s)", exc)
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
         if not self.report_path.exists():
             self._write_report(
@@ -91,6 +105,7 @@ class AnalyticsService:
                     "style": {},
                     "memory": {},
                     "platforms": {},
+                    "content_studio": {},
                     "recommendations": [],
                     "run_stats": {},
                 }

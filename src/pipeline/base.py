@@ -33,6 +33,7 @@ class PipelineContext:
     publication_history: PublicationHistory | None = None
     topic_detector: TopicDetector | None = None
     publisher_manager: PublisherManager | None = None
+    content_manager: Any | None = None
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True
     enable_title: bool = True

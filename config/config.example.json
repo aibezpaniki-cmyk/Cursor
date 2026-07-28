@@ -123,5 +123,22 @@
       "endpoint": "",
       "timeout": 30
     }
+  },
+  "enable_content_studio": true,
+  "CONTENT_STUDIO": {
+    "enabled": true,
+    "calendar_frequency": "standard",
+    "platforms": [
+      "telegram",
+      "dzen",
+      "wordpress",
+      "vk",
+      "instagram",
+      "facebook",
+      "threads",
+      "twitter",
+      "linkedin",
+      "youtube_community"
+    ]
   }
 }

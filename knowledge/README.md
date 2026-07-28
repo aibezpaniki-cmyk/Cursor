@@ -16,6 +16,7 @@
 | [memory](memory/README.md) | Long-Term Memory |
 | [knowledge_graph](knowledge_graph/README.md) | Knowledge Graph |
 | [publishers](publishers/README.md) | Multi-Platform Publishing |
+| [content_studio](content_studio/README.md) | AI Content Studio |
 | [prompts](prompts/README.md) | PromptManager и шаблоны |
 | [quality](quality/README.md) | Quality Control и дедупликация |
 | [analytics](analytics/README.md) | AI Memory и статистика |

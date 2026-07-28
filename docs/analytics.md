@@ -33,3 +33,12 @@ Knowledge: [../knowledge/analytics/README.md](../knowledge/analytics/README.md)
 - `social` — срез по Instagram, Facebook, Threads, Twitter, LinkedIn, YouTube Community
   (`published`, `failed`, `pending`, `retry`, `processing`, `avg_duration`, `success_rate`)
 
+## Content Studio
+
+Раздел `content_studio`:
+
+- `ctr_forecast` — прогноз CTR лучших заголовков
+- `headline_score` / `cta_score`
+- `packages` / `versions`
+- `recommendations` — советы по улучшению
+

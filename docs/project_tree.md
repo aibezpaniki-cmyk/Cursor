@@ -19,6 +19,7 @@ telegram-ai-publisher/
 │   ├── memory/                # Long-Term Memory / Knowledge Graph
 │   ├── publishers/            # Multi-Platform Publishing
 │   │   └── social/            # Social Media Publishing
+│   ├── content_studio/        # AI Content Studio
 │   ├── pipeline/
 │   ├── providers/
 │   ├── quality/

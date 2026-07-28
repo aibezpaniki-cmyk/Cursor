@@ -242,6 +242,40 @@ flowchart TD
 
 ---
 
+## AI Content Studio
+
+Интеллектуальная адаптация одного материала под разные площадки (`src/content_studio/`).
+
+```mermaid
+flowchart TD
+  Pub[Publication] --> CM[ContentManager]
+  CM --> VER[Platform versions]
+  CM --> HD[Headlines + CTR]
+  CM --> IMG[Image prompts 16:9 / 1:1 / 9:16]
+  CM --> SEO[SEO + Quality]
+  CM --> CAL[Content Calendar]
+  VER --> META[metadata.content_studio]
+  META --> AN[Analytics Content Studio]
+```
+
+`ContentManager` создаёт версии для:
+
+Telegram · Дзен · WordPress · VK · Instagram · Facebook · Threads · X · LinkedIn · YouTube Community
+
+Для каждой платформы: длина, стиль, эмодзи, CTA, хэштеги, SEO, структура, лимиты.
+
+- `HeadlineGenerator` — несколько заголовков + CTR
+- `ImagePromptGenerator` — промпты 16:9 / 1:1 / 9:16
+- `SEOOptimizer` — title / description / keywords / slug
+- `QualityOptimizer` — читаемость, уникальность, CTA, headline
+- `ContentCalendar` — расписание с учётом лучшего времени
+
+Analytics: раздел `content_studio` (CTR прогноз, оценки, рекомендации).
+
+Документы: [docs/content_studio.md](docs/content_studio.md), [knowledge/content_studio/README.md](knowledge/content_studio/README.md)
+
+---
+
 ## Возможности
 
 - RSS / Atom ingestion
@@ -250,6 +284,7 @@ flowchart TD
 - File-based prompts
 - Quality Control + duplicate detection
 - Multi-platform publishing (Telegram / WordPress / Dzen / VK / Webhook + social networks)
+- AI Content Studio (multi-platform content adaptation)
 - Telegram Bot API publishing (`requests`)
 - AI Memory + recommendations
 - Multi-Agent System (`AgentManager`)
@@ -275,6 +310,7 @@ flowchart TD
 - Long-Term Memory + Knowledge Graph (`src/memory/`)
 - Multi-Platform Publishing (`src/publishers/`)
 - Social Media Publishing (`src/publishers/social/`, `SocialMediaManager`)
+- AI Content Studio (`src/content_studio/`, `ContentManager`)
 
 ### Далее
 
@@ -296,6 +332,7 @@ flowchart TD
 - `src/memory/` — long-term memory / knowledge graph
 - `src/publishers/` — multi-platform publishing
 - `src/publishers/social/` — Instagram / Facebook / Threads / X / LinkedIn / YouTube Community
+- `src/content_studio/` — AI Content Studio
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов

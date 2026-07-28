@@ -15,6 +15,7 @@
 - Long-Term Memory / Knowledge Graph
 - Multi-Platform Publishing
 - Social Media Publishing (`src/publishers/social/`)
+- AI Content Studio (`src/content_studio/`)
 
 ## Next
 

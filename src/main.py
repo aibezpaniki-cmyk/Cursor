@@ -17,6 +17,7 @@ from analytics import AnalyticsService
 from config import Config, ConfigError
 from database import Database
 from logger import setup_logger
+from content_studio import ContentManager
 from memory import MemoryManager
 from parsers import ParserManager, ResearchManager
 from pipeline.base import PipelineContext
@@ -124,6 +125,16 @@ def build_runtime(
         logger.error("MemoryManager initialization failed.")
         return 1
     analytics.attach_memory(memory_manager)
+
+    studio_cfg = dict(config.content_studio or {})
+    studio_enabled = bool(config.enable_content_studio and studio_cfg.get("enabled", True))
+    content_manager = ContentManager(
+        enabled=studio_enabled,
+        platforms=studio_cfg.get("platforms") or None,
+        calendar_frequency=str(studio_cfg.get("calendar_frequency") or "standard"),
+    )
+    analytics.attach_content_studio(content_manager)
+
     return (
         logger,
         database,
@@ -134,6 +145,7 @@ def build_runtime(
         research_manager,
         memory_manager,
         publisher_manager,
+        content_manager,
     )
 
 
@@ -161,6 +173,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         _research_manager,
         _memory_manager,
         publisher_manager,
+        content_manager,
     ) = runtime
 
     context = PipelineContext(
@@ -172,6 +185,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
         publisher_manager=publisher_manager,
+        content_manager=content_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
@@ -201,6 +215,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         research_manager,
         memory_manager,
         publisher_manager,
+        content_manager,
     ) = runtime
 
     context = AgentContext(
@@ -215,6 +230,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         research_manager=research_manager,
         memory_manager=memory_manager,
         publisher_manager=publisher_manager,
+        content_manager=content_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,

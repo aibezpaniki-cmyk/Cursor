@@ -30,6 +30,7 @@ class AnalyticsSnapshot:
     style: dict[str, float | int] = field(default_factory=dict)
     memory: dict[str, Any] = field(default_factory=dict)
     platforms: dict[str, Any] = field(default_factory=dict)
+    content_studio: dict[str, Any] = field(default_factory=dict)
     recommendations: list[str] = field(default_factory=list)
     run_stats: dict[str, int] = field(default_factory=dict)
 
@@ -47,12 +48,14 @@ class Statistics:
         style_analyzer: StyleAnalyzer | None = None,
         memory_manager: Any | None = None,
         publisher_manager: Any | None = None,
+        content_manager: Any | None = None,
     ) -> None:
         self.history = history
         self.topic_detector = topic_detector or TopicDetector()
         self.style_analyzer = style_analyzer or StyleAnalyzer()
         self.memory_manager = memory_manager
         self.publisher_manager = publisher_manager
+        self.content_manager = content_manager
         self.logger = get_logger()
 
     def build(
@@ -98,6 +101,7 @@ class Statistics:
 
         memory_section = self._memory_section(run)
         platforms_section = self._platforms_section()
+        content_studio_section = self._content_studio_section()
 
         snapshot = AnalyticsSnapshot(
             publications=publications,
@@ -117,16 +121,19 @@ class Statistics:
             style=style_metrics.to_dict(),
             memory=memory_section,
             platforms=platforms_section,
+            content_studio=content_studio_section,
             recommendations=list(recommendations or []),
             run_stats=run,
         )
         self.logger.info(
-            "Statistics: publications=%s success_rate=%s%% avg_quality=%s memory=%s platforms=%s",
+            "Statistics: publications=%s success_rate=%s%% avg_quality=%s "
+            "memory=%s platforms=%s content_studio=%s",
             snapshot.publications,
             snapshot.success_rate,
             snapshot.avg_quality_score,
             memory_section,
             platforms_section,
+            content_studio_section,
         )
         return snapshot
 
@@ -213,6 +220,34 @@ class Statistics:
         section["social"] = social
         return section
 
+    def _content_studio_section(self) -> dict[str, Any]:
+        """Build Analytics → Content Studio section."""
+        section: dict[str, Any] = {
+            "ctr_forecast": 0.0,
+            "headline_score": 0.0,
+            "cta_score": 0.0,
+            "packages": 0,
+            "versions": 0,
+            "recommendations": [],
+        }
+        manager = self.content_manager
+        if manager is None:
+            return section
+        try:
+            stats = manager.stats()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Statistics: content studio stats failed (%s)", exc)
+            return section
+        section["ctr_forecast"] = float(stats.get("ctr_forecast", 0.0) or 0.0)
+        section["headline_score"] = float(stats.get("headline_score", 0.0) or 0.0)
+        section["cta_score"] = float(stats.get("cta_score", 0.0) or 0.0)
+        section["packages"] = int(stats.get("packages", 0) or 0)
+        section["versions"] = int(stats.get("versions", 0) or 0)
+        section["recommendations"] = list(stats.get("recommendations") or [])
+        section["platforms"] = list(stats.get("platforms") or [])
+        section["last"] = dict(stats.get("last") or {})
+        return section
+
     @staticmethod
     def _count_duplicate_like(
         records: list[HistoryRecord],
@@ -251,6 +286,13 @@ class Statistics:
             f"Platform errors:         {snapshot.platforms.get('errors', 0)}",
             f"Platform retries:        {snapshot.platforms.get('retries', 0)}",
             f"Social networks:         {list((snapshot.platforms.get('social') or {}).keys())}",
+            (
+                "Content Studio:          "
+                f"ctr={snapshot.content_studio.get('ctr_forecast', 0)}, "
+                f"headline={snapshot.content_studio.get('headline_score', 0)}, "
+                f"cta={snapshot.content_studio.get('cta_score', 0)}, "
+                f"versions={snapshot.content_studio.get('versions', 0)}"
+            ),
             "Рекомендации:",
         ]
         if snapshot.recommendations:

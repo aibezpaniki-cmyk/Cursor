@@ -41,6 +41,18 @@ class PublishStage(PipelineStage):
 
         self.logger.info("PublishStage: sending %s", publication.url)
 
+        if context.content_manager is not None:
+            try:
+                studio = context.content_manager.adapt_to_metadata(publication)
+                context.extras["content_studio"] = {
+                    "versions": len(studio.get("versions") or {}),
+                    "ctr_forecast": studio.get("ctr_forecast"),
+                    "headline_score": studio.get("headline_score"),
+                    "cta_score": studio.get("cta_score"),
+                }
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning("PublishStage: content studio skipped (%s)", exc)
+
         success = False
         notes = publication.metadata.get("summary", publication.published)
         if context.publisher_manager is not None:

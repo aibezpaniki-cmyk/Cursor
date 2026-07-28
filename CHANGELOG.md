@@ -78,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adapters: Instagram, Facebook, Threads, X/Twitter, LinkedIn, YouTube Community
 - Analytics section `platforms.social`
 - Instagram: Single Image, Carousel, Caption, Alt Text, Hashtags, Reels interface
+- AI Content Studio under `src/content_studio/` (`ContentManager`)
+- Platform / style / headline / hashtag / CTA / image prompt / SEO / quality / calendar modules
+- Analytics section `content_studio` (CTR forecast, headline/CTA scores, recommendations)
+- Config: `enable_content_studio`, `CONTENT_STUDIO`
 
 ## [0.1.0] - TBD
 

@@ -190,6 +190,7 @@ class AgentManager:
             publication_history=self.context.publication_history,
             topic_detector=self.context.topic_detector,
             publisher_manager=self.context.publisher_manager,
+            content_manager=self.context.content_manager,
             rss_feeds=list(self.context.rss_feeds),
             enable_rewrite=self.context.enable_rewrite,
             enable_title=self.context.enable_title,

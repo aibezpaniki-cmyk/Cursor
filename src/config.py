@@ -23,6 +23,7 @@ class Config:
         "enable_title": True,
         "enable_summary": True,
         "enable_publish": True,
+        "enable_content_studio": True,
         "minimum_quality_score": 70,
         "duplicate_threshold": 0.9,
     }
@@ -68,6 +69,15 @@ class Config:
         )
         self.enable_publish: bool = self._as_bool(
             self._data.get("enable_publish", self.DEFAULTS["enable_publish"])
+        )
+        self.enable_content_studio: bool = self._as_bool(
+            self._data.get(
+                "enable_content_studio",
+                self.DEFAULTS["enable_content_studio"],
+            )
+        )
+        self.content_studio: dict[str, Any] = self._parse_content_studio(
+            self._data.get("CONTENT_STUDIO", {})
         )
         self.minimum_quality_score: int = int(
             self._data.get(
@@ -207,6 +217,14 @@ class Config:
                 f"File: {self.path}"
             )
 
+        if "CONTENT_STUDIO" in self._data and not isinstance(
+            self._data["CONTENT_STUDIO"], dict
+        ):
+            raise ConfigError(
+                "CONTENT_STUDIO must be a JSON object.\n"
+                f"File: {self.path}"
+            )
+
     @staticmethod
     def _as_bool(value: Any) -> bool:
         if isinstance(value, bool):
@@ -291,6 +309,22 @@ class Config:
         return result
 
     @classmethod
+    def _parse_content_studio(cls, raw: Any) -> dict[str, Any]:
+        data = raw if isinstance(raw, dict) else {}
+        frequency = str(data.get("calendar_frequency", "standard") or "standard").strip()
+        if frequency not in {"light", "standard", "dense"}:
+            frequency = "standard"
+        platforms_raw = data.get("platforms")
+        platforms: list[str] = []
+        if isinstance(platforms_raw, list):
+            platforms = [str(item).strip().lower() for item in platforms_raw if str(item).strip()]
+        return {
+            "enabled": cls._as_bool(data.get("enabled", True)),
+            "calendar_frequency": frequency,
+            "platforms": platforms,
+        }
+
+    @classmethod
     def _parse_publishers(cls, raw: Any) -> dict[str, Any]:
         if not isinstance(raw, dict):
             return {}
@@ -364,6 +398,8 @@ class Config:
             "enable_title": self.enable_title,
             "enable_summary": self.enable_summary,
             "enable_publish": self.enable_publish,
+            "enable_content_studio": self.enable_content_studio,
+            "CONTENT_STUDIO": dict(self.content_studio),
             "minimum_quality_score": self.minimum_quality_score,
             "duplicate_threshold": self.duplicate_threshold,
             "forbidden_words": list(self.forbidden_words),
