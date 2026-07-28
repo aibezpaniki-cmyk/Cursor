@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Knowledge Base under `knowledge/` for developers and AI agents
 - Docs guides under `docs/` and ADRs under `docs/adr/`
 - Examples, best practices, and templates for extending the system
+- Multi-Agent System under `src/agents/` (`BaseAgent`, specialized agents, `AgentManager`)
+- `AgentResult` / `AgentReport` dataclasses and `logs/agents.log`
+- CLI flag `--agents` (Pipeline remains the default path)
+- README / docs / knowledge: Multi-Agent Architecture
 
 ## [0.1.0] - TBD
 

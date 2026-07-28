@@ -14,6 +14,7 @@ telegram-ai-publisher/
 ├── logs/
 ├── src/
 │   ├── main.py
+│   ├── agents/                # Multi-Agent System
 │   ├── pipeline/
 │   ├── providers/
 │   ├── quality/
@@ -22,6 +23,9 @@ telegram-ai-publisher/
 │   ├── rss.py
 │   ├── database.py
 │   └── ...
+├── logs/
+│   ├── app.log
+│   └── agents.log
 └── tests/
 ```
 

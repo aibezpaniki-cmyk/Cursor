@@ -1,16 +1,18 @@
-"""Application entry point — AI content pipeline and analytics."""
+"""Application entry point — AI content pipeline, agents, and analytics."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = Path(__file__).resolve().parent
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from agents import AgentContext, AgentManager
 from analytics import AnalyticsService
 from config import Config, ConfigError
 from database import Database
@@ -30,6 +32,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Show analytics summary and update analytics/report.json",
     )
+    parser.add_argument(
+        "--agents",
+        action="store_true",
+        help="Run the multi-agent chain instead of the classic Pipeline",
+    )
     return parser.parse_args(argv)
 
 
@@ -40,17 +47,15 @@ def build_analytics(root: Path, db_path: Path) -> AnalyticsService:
     )
 
 
-def run_stats(config: Config, analytics: AnalyticsService) -> int:
-    logger = setup_logger(log_level=config.log_level, log_dir=ROOT / "logs")
-    if not analytics.initialize():
-        logger.error("Analytics initialization failed.")
-        return 1
-    snapshot = analytics.update_report()
-    analytics.statistics.log_summary(snapshot)
-    return 0
+def build_runtime(
+    config: Config,
+    analytics: AnalyticsService,
+) -> tuple[Any, ...] | int:
+    """
+    Shared service bootstrap for pipeline and agents.
 
-
-def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
+    Returns services tuple on success, or an int exit code on failure.
+    """
     logger = setup_logger(log_level=config.log_level, log_dir=ROOT / "logs")
     logger.info("Starting telegram-ai-publisher")
     logger.info("Config loaded: %s", config.as_dict())
@@ -88,6 +93,38 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         ai_providers=config.ai_providers,
         prompts_dir=ROOT / "prompts",
     )
+    return (
+        logger,
+        database,
+        duplicate_detector,
+        quality_checker,
+        publisher,
+        provider_manager,
+    )
+
+
+def run_stats(config: Config, analytics: AnalyticsService) -> int:
+    logger = setup_logger(log_level=config.log_level, log_dir=ROOT / "logs")
+    if not analytics.initialize():
+        logger.error("Analytics initialization failed.")
+        return 1
+    snapshot = analytics.update_report()
+    analytics.statistics.log_summary(snapshot)
+    return 0
+
+
+def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
+    runtime = build_runtime(config, analytics)
+    if isinstance(runtime, int):
+        return runtime
+    (
+        logger,
+        database,
+        duplicate_detector,
+        quality_checker,
+        publisher,
+        provider_manager,
+    ) = runtime
 
     context = PipelineContext(
         database=database,
@@ -108,7 +145,53 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
     )
     stats = PipelineManager(context).run()
     snapshot = analytics.update_report(run_stats=stats)
+    _log_run_summary(logger, stats, snapshot_recommendations=len(snapshot.recommendations))
+    return 1 if stats.get("errors") else 0
 
+
+def run_agents(config: Config, analytics: AnalyticsService) -> int:
+    runtime = build_runtime(config, analytics)
+    if isinstance(runtime, int):
+        return runtime
+    (
+        logger,
+        database,
+        duplicate_detector,
+        quality_checker,
+        publisher,
+        provider_manager,
+    ) = runtime
+
+    context = AgentContext(
+        database=database,
+        publisher=publisher,
+        provider_manager=provider_manager,
+        quality_checker=quality_checker,
+        duplicate_detector=duplicate_detector,
+        analytics=analytics,
+        publication_history=analytics.history,
+        topic_detector=analytics.topic_detector,
+        rss_feeds=config.rss_feeds,
+        enable_rewrite=config.enable_rewrite,
+        enable_title=config.enable_title,
+        enable_summary=config.enable_summary,
+        enable_publish=config.enable_publish,
+        minimum_quality_score=config.minimum_quality_score,
+        duplicate_threshold=config.duplicate_threshold,
+        forbidden_words=config.forbidden_words,
+    )
+    report = AgentManager(context).run()
+    stats = report.stats
+    logger.info("AgentReport: %s", report.summary())
+    _log_run_summary(logger, stats, snapshot_recommendations=None)
+    return 1 if stats.get("errors") else 0
+
+
+def _log_run_summary(
+    logger,
+    stats: dict[str, int],
+    snapshot_recommendations: int | None,
+) -> None:
     logger.info("---------- Итог ----------")
     logger.info("Всего RSS: %s", stats.get("total", 0))
     logger.info("Новых записей: %s", stats.get("new", 0))
@@ -116,10 +199,9 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
     logger.info("Пропущено: %s", stats.get("skipped", 0))
     logger.info("Отклонено: %s", stats.get("rejected", 0))
     logger.info("Ошибок: %s", stats.get("errors", 0))
-    logger.info("Analytics recommendations: %s", len(snapshot.recommendations))
+    if snapshot_recommendations is not None:
+        logger.info("Analytics recommendations: %s", snapshot_recommendations)
     logger.info("--------------------------")
-
-    return 1 if stats.get("errors") else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -138,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     analytics = build_analytics(ROOT, db_path)
     if args.stats:
         return run_stats(config, analytics)
+    if args.agents:
+        return run_agents(config, analytics)
     return run_pipeline(config, analytics)
 
 

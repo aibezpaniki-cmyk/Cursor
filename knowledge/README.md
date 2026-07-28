@@ -11,6 +11,7 @@
 | [architecture](architecture/README.md) | Общая архитектура |
 | [providers](providers/README.md) | AI-провайдеры и fallback |
 | [pipeline](pipeline/README.md) | Конвейер обработки |
+| [agents](agents/README.md) | Multi-Agent Architecture |
 | [prompts](prompts/README.md) | PromptManager и шаблоны |
 | [quality](quality/README.md) | Quality Control и дедупликация |
 | [analytics](analytics/README.md) | AI Memory и статистика |
@@ -36,6 +37,7 @@ ADR: [../docs/adr/](../docs/adr/)
 1. Не ломать публичные API `TelegramPublisher`, `RSSReader`, `Database`.
 2. Новые AI-бэкенды — через `BaseProvider` + `ProviderFactory` / `ProviderManager`.
 3. Новые шаги обработки — через `PipelineStage` + `PipelineManager`.
-4. Промпты — только файлы в `prompts/*.txt` через `PromptManager`.
-5. Перед публикацией обязательны Quality + Dedup.
-6. После публикации обновляются Analytics / AI Memory.
+4. Специализированная AI-логика — через `BaseAgent` + `AgentManager` (`src/agents/`), не ломая Pipeline.
+5. Промпты — только файлы в `prompts/*.txt` через `PromptManager`.
+6. Перед публикацией обязательны Quality + Dedup.
+7. После публикации обновляются Analytics / AI Memory.

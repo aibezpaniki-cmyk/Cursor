@@ -10,6 +10,7 @@
 - Quality Control
 - Analytics / AI Memory
 - Knowledge Base
+- Multi-Agent System
 
 ## Next
 

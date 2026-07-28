@@ -45,11 +45,16 @@ flowchart TB
   Pipe --> AN
 ```
 
+## Multi-Agent слой
+
+Параллельная оркестрация: [agents.md](agents.md). Pipeline остаётся путём по умолчанию; `python src/main.py --agents` включает `AgentManager`.
+
 ## Ключевые инварианты
 
 1. Расширяемость через адаптеры.
 2. Отказ AI не останавливает конвейер.
 3. Публикация только после Quality + Dedup.
 4. Секреты вне git.
+5. Multi-agent слой не ломает публичные API Pipeline.
 
-См. также: [pipeline.md](pipeline.md), [providers.md](providers.md), [project_tree.md](project_tree.md)
+См. также: [pipeline.md](pipeline.md), [providers.md](providers.md), [agents.md](agents.md), [project_tree.md](project_tree.md)

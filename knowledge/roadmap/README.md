@@ -7,6 +7,8 @@
 - Foundation, Telegram, Database, RSS
 - Processor, Providers, PromptManager
 - Pipeline, Quality, Analytics
+- Knowledge Base
+- Multi-Agent System (`src/agents/`)
 
 ## Далее
 

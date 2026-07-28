@@ -24,6 +24,7 @@ cp config/config.example.json config/config.json
 # заполните BOT_TOKEN, CHANNEL_ID, AI_PROVIDERS
 
 python src/main.py
+python src/main.py --agents
 python src/main.py --stats
 ```
 
@@ -92,6 +93,42 @@ python src/main.py --stats
 
 ---
 
+## Multi-Agent Architecture
+
+Специализированные AI-агенты в `src/agents/` — альтернативная оркестрация **без ломки** существующего Pipeline.
+
+```bash
+python src/main.py --agents
+```
+
+Поток:
+
+```text
+RSS → Research → Rewrite → Title → Summary → SEO → Quality → Publisher → Analytics
+```
+
+```mermaid
+flowchart TD
+  subgraph AgentManager
+    RSS[RSS] --> Research[ResearchAgent]
+    Research --> Rewrite[RewriteAgent]
+    Rewrite --> Title[TitleAgent]
+    Title --> Summary[SummaryAgent]
+    Summary --> SEO[SEOAgent]
+    SEO --> Quality[QualityAgent]
+    Quality --> Publisher[PublisherAgent]
+    Publisher --> Analytics[AnalyticsAgent]
+  end
+  Analytics --> Report[AgentReport]
+  Quality -.->|soft abort| Analytics
+```
+
+`AgentManager` запускает цепочку, передаёт результаты дальше, собирает `AgentReport`, пишет тайминги в `logs/agents.log` и продолжает работу при ошибке отдельного агента.
+
+Документы: [docs/agents.md](docs/agents.md), [knowledge/agents/README.md](knowledge/agents/README.md)
+
+---
+
 ## Возможности
 
 - RSS / Atom ingestion
@@ -100,6 +137,7 @@ python src/main.py --stats
 - Quality Control + duplicate detection
 - Telegram Bot API publishing (`requests`)
 - AI Memory + recommendations
+- Multi-Agent System (`AgentManager`)
 - Knowledge Base для разработчиков и агентов
 
 Планируется: scheduler, Дзен/VK/WordPress, image pipeline, CI/Docker.
@@ -116,6 +154,7 @@ python src/main.py --stats
 - Processor / Providers / PromptManager
 - Pipeline / Quality / Analytics
 - Knowledge Base + docs/ADR
+- Multi-Agent System (`src/agents/`)
 
 ### Далее
 
@@ -133,11 +172,13 @@ python src/main.py --stats
 Основные пути:
 
 - `src/` — код
+- `src/agents/` — multi-agent слой
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов
 - `config/` — конфигурация
 - `analytics/` — отчёты
+- `logs/agents.log` — лог агентов
 
 ---
 
