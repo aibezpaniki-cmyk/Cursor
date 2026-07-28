@@ -33,14 +33,14 @@ Everything should remain **free to run** and easy to extend.
 - JSON configuration with required-field validation
 - Unified logging (console + `logs/app.log`)
 - SQLite publication storage (`data/publisher.db`)
+- RSS / Atom feed reader (`feedparser`, multi-feed)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
 
 ### Planned next
 
-- RSS / feed ingestion
-- Deduplication and local storage
+- Deduplication against the database
 - AI-assisted text rewriting (via free/local providers where possible)
 - Image preparation for posts
 - Scheduled publishing
@@ -132,7 +132,7 @@ telegram-ai-publisher/
 ## Requirements
 
 - Python 3.11+ (recommended)
-- Dependencies: see `requirements.txt` (`requests` only)
+- Dependencies: see `requirements.txt` (`requests`, `feedparser`)
 
 ---
 
@@ -188,7 +188,10 @@ cp config/config.example.json config/config.json
   "BOT_TOKEN": "123456789:AA...",
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
-  "LOG_LEVEL": "INFO"
+  "LOG_LEVEL": "INFO",
+  "RSS_FEEDS": [
+    "https://example.com/rss.xml"
+  ]
 }
 ```
 
@@ -202,15 +205,12 @@ python src/main.py
 
 При успешном запуске:
 
-1. Выполняется `healthcheck()` (токен + доступ к каналу)
-2. В канал уходит тестовое сообщение:
+1. Инициализируется SQLite-база (`data/publisher.db`)
+2. В лог пишется число публикаций в базе
+3. Загружаются RSS-ленты из `RSS_FEEDS`
+4. В лог пишется число лент и найденных записей
 
-```text
-🍽️
-Тест публикации.
-Если вы видите этот текст —
-Telegram Publisher работает.
-```
+Публикация в Telegram на этом этапе из `main.py` не выполняется.
 
 Логи пишутся в консоль и в `logs/app.log`.
 
@@ -259,6 +259,53 @@ data/publisher.db
 
 ---
 
+## RSS
+
+Чтение лент реализовано в `src/rss.py` через библиотеку **feedparser**.
+Фильтрация через Database и публикация в Telegram на этом этапе не выполняются —
+только загрузка и нормализация записей.
+
+### Как добавить несколько RSS-лент
+
+В `config/config.json` укажите массив URL:
+
+```json
+"RSS_FEEDS": [
+  "https://example.com/rss.xml",
+  "https://news.example.org/atom.xml",
+  "https://blog.example.net/feed"
+]
+```
+
+Пустой список допустим: модуль просто вернёт 0 записей и напишет предупреждение в лог.
+
+### Поддерживаемые форматы
+
+`feedparser` понимает распространённые форматы лент:
+
+- RSS 0.9x / 1.0 / 2.0
+- Atom 0.3 / 1.0
+- CDF и ряд смешанных / неидеальных лент (best-effort)
+
+Каждая запись нормализуется в `RSSEntry`:
+
+| Поле        | Описание                          |
+|-------------|-----------------------------------|
+| `title`     | Заголовок                         |
+| `url`       | Ссылка на материал                |
+| `published` | Дата публикации / обновления      |
+| `summary`   | Краткое описание / summary        |
+| `source`    | URL исходной ленты                |
+
+Ошибка одной ленты логируется; остальные ленты продолжают обрабатываться.
+
+При запуске `python src/main.py` в лог выводятся:
+
+- количество настроенных RSS-лент
+- количество найденных записей
+
+---
+
 ## Roadmap
 
 ### Phase 0 — Foundation
@@ -272,7 +319,7 @@ data/publisher.db
 
 - [x] Configuration and logging
 - [x] Database / storage model
-- [ ] RSS ingestion and deduplication
+- [x] RSS ingestion
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher

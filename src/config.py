@@ -33,6 +33,9 @@ class Config:
         self.log_level: str = str(
             self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])
         ).strip().upper()
+        self.rss_feeds: list[str] = self._parse_rss_feeds(
+            self._data.get("RSS_FEEDS", [])
+        )
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -97,7 +100,26 @@ class Config:
                 f"Allowed values: {allowed}"
             )
 
-    def as_dict(self) -> dict[str, str]:
+        if "RSS_FEEDS" in self._data and not isinstance(self._data["RSS_FEEDS"], list):
+            raise ConfigError(
+                "RSS_FEEDS must be a JSON array of feed URLs.\n"
+                f"File: {self.path}"
+            )
+
+    @staticmethod
+    def _parse_rss_feeds(raw: Any) -> list[str]:
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            return []
+        feeds: list[str] = []
+        for item in raw:
+            url = str(item).strip()
+            if url:
+                feeds.append(url)
+        return feeds
+
+    def as_dict(self) -> dict[str, Any]:
         """Return a safe copy of settings (token masked)."""
         token = self.bot_token
         masked = f"{token[:6]}…{token[-4:]}" if len(token) > 12 else "***"
@@ -106,4 +128,5 @@ class Config:
             "CHANNEL_ID": self.channel_id,
             "TIMEZONE": self.timezone,
             "LOG_LEVEL": self.log_level,
+            "RSS_FEEDS": list(self.rss_feeds),
         }

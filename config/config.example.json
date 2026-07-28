@@ -2,5 +2,8 @@
   "BOT_TOKEN": "0000000000:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
-  "LOG_LEVEL": "INFO"
+  "LOG_LEVEL": "INFO",
+  "RSS_FEEDS": [
+    "https://example.com/rss.xml"
+  ]
 }

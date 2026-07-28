@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SQLite `Database` storage (`src/database.py`, `data/publisher.db`)
 - Auto-create `publications` table on first run
 - README section: database layout and file location
+- RSS reader with multi-feed support (`src/rss.py`, `feedparser`)
+- `RSS_FEEDS` in config example and loader
+- README section: RSS setup and supported formats
 
 ## [0.1.0] - TBD
 

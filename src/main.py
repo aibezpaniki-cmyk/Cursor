@@ -1,4 +1,4 @@
-"""Application entry point — Telegram publisher smoke test."""
+"""Application entry point."""
 
 from __future__ import annotations
 
@@ -13,29 +13,23 @@ if str(SRC) not in sys.path:
 from config import Config, ConfigError
 from database import Database
 from logger import setup_logger
-from telegram import TelegramPublisher
-
-
-TEST_MESSAGE = (
-    "🍽️\n"
-    "Тест публикации.\n"
-    "Если вы видите этот текст —\n"
-    "Telegram Publisher работает."
-)
+from rss import RSSReader
 
 
 def main() -> int:
     config_path = ROOT / "config" / "config.json"
+    log_dir = ROOT / "logs"
 
     try:
         config = Config(config_path)
     except ConfigError as exc:
-        print(f"[config error]\n{exc}", file=sys.stderr)
+        logger = setup_logger(log_level="ERROR", log_dir=log_dir)
+        logger.error("Config error:\n%s", exc)
         return 1
 
     logger = setup_logger(
         log_level=config.log_level,
-        log_dir=ROOT / "logs",
+        log_dir=log_dir,
     )
     logger.info("Starting telegram-ai-publisher")
     logger.info("Config loaded: %s", config.as_dict())
@@ -48,21 +42,12 @@ def main() -> int:
     total = database.count_publications()
     logger.info("Publications in database: %s", total)
 
-    publisher = TelegramPublisher(
-        bot_token=config.bot_token,
-        channel_id=config.channel_id,
-    )
+    reader = RSSReader(config.rss_feeds)
+    logger.info("RSS feeds configured: %s", len(config.rss_feeds))
+    entries = reader.fetch()
+    logger.info("RSS entries found: %s", len(entries))
 
-    if not publisher.healthcheck():
-        logger.error("Healthcheck failed. Test message was not sent.")
-        return 1
-
-    if publisher.send_message(TEST_MESSAGE):
-        logger.info("Test message sent successfully.")
-        return 0
-
-    logger.error("Failed to send test message.")
-    return 1
+    return 0
 
 
 if __name__ == "__main__":
