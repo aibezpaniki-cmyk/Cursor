@@ -1,25 +1,12 @@
-"""Validation stage — reject invalid or duplicate publications."""
+"""Validation stage — quality control and duplicate detection."""
 
 from __future__ import annotations
-
-import re
 
 from pipeline.base import PipelineContext, PipelineStage
 
 
-_FORBIDDEN_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-
-
 class ValidationStage(PipelineStage):
-    """
-    Validate the current publication.
-
-    Checks:
-    - empty text
-    - too short / too long
-    - duplicates (database + current batch)
-    - forbidden control characters
-    """
+    """Validate the current publication with ``QualityChecker``."""
 
     name = "validation"
 
@@ -28,43 +15,66 @@ class ValidationStage(PipelineStage):
         if publication is None:
             raise RuntimeError("ValidationStage: publication is missing")
 
-        text = (publication.text or "").strip()
         url = (publication.url or "").strip()
-
-        if not text:
-            context.reject("validation: empty text")
-        elif len(text) < context.min_text_length:
-            context.reject(
-                f"validation: text too short ({len(text)} < {context.min_text_length})"
-            )
-        elif len(text) > context.max_text_length:
-            context.reject(
-                f"validation: text too long ({len(text)} > {context.max_text_length})"
-            )
-        elif _FORBIDDEN_RE.search(text):
-            context.reject("validation: forbidden control characters in text")
-        elif not url:
+        if not url:
             context.reject("validation: empty url")
-        elif url in context.batch_urls:
-            context.reject("validation: duplicate url in current batch")
-        elif context.database.is_published(url):
-            context.reject("validation: already published")
+            context.stats["rejected"] += 1
+            self.logger.warning("ValidationStage: empty url")
+            return context
 
-        if context.rejected:
+        if url in context.batch_urls:
+            context.reject("validation: duplicate url in current batch")
+            context.stats["skipped"] += 1
+            self.logger.warning("ValidationStage: batch duplicate %s", url)
+            return context
+
+        if context.database.is_published(url):
+            context.reject("validation: already published")
+            context.stats["skipped"] += 1
+            self.logger.warning("ValidationStage: already published %s", url)
+            return context
+
+        report = context.quality_checker.check(
+            title=publication.title,
+            text=publication.text,
+            source=publication.source,
+        )
+        context.quality_report = report
+        context.extras["quality_report"] = report.to_dict()
+        self.logger.info("ValidationStage: quality report %s", report.to_dict())
+
+        if report.duplicates:
+            context.reject("validation: duplicates=true")
+            context.stats["skipped"] += 1
+            self.logger.warning(
+                "ValidationStage: duplicate content for %s (%s)",
+                url,
+                report.errors,
+            )
+            return context
+
+        if not report.valid:
+            context.reject(
+                "validation: valid=false score={0} errors={1}".format(
+                    report.score,
+                    "; ".join(report.errors) if report.errors else "none",
+                )
+            )
+            context.stats["rejected"] += 1
             self.logger.warning(
                 "ValidationStage: rejected %s (%s)",
                 url,
                 context.reject_reason,
             )
-            if "already published" in context.reject_reason or "duplicate" in (
-                context.reject_reason
-            ):
-                context.stats["skipped"] += 1
-            else:
-                context.stats["rejected"] += 1
             return context
 
         context.batch_urls.add(url)
+        context.duplicate_detector.remember_batch_content(publication.text or "")
         context.stats["new"] += 1
-        self.logger.info("ValidationStage: accepted %s", url)
+        self.logger.info(
+            "ValidationStage: accepted %s (score=%s uniqueness=%s)",
+            url,
+            report.score,
+            report.uniqueness,
+        )
         return context

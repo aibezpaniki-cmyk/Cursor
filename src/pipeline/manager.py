@@ -64,6 +64,7 @@ class PipelineManager:
             )
             self.context.entry = entry
             self.context.publication = None
+            self.context.quality_report = None
             self.context.rejected = False
             self.context.reject_reason = ""
 

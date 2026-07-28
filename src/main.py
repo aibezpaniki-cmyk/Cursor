@@ -16,6 +16,8 @@ from logger import setup_logger
 from pipeline.base import PipelineContext
 from pipeline.manager import PipelineManager
 from providers.provider_manager import ProviderManager
+from quality.duplicate_detector import DuplicateDetector
+from quality.quality_checker import QualityChecker
 from telegram import TelegramPublisher
 
 
@@ -37,11 +39,26 @@ def main() -> int:
     logger.info("Starting telegram-ai-publisher")
     logger.info("Config loaded: %s", config.as_dict())
 
-    database = Database(ROOT / "data" / "publisher.db")
+    db_path = ROOT / "data" / "publisher.db"
+    database = Database(db_path)
     if not database.initialize():
         logger.error("Database initialization failed.")
         return 1
     logger.info("Publications in database: %s", database.count_publications())
+
+    duplicate_detector = DuplicateDetector(
+        db_path=db_path,
+        duplicate_threshold=config.duplicate_threshold,
+    )
+    if not duplicate_detector.initialize():
+        logger.error("DuplicateDetector initialization failed.")
+        return 1
+
+    quality_checker = QualityChecker(
+        duplicate_detector=duplicate_detector,
+        minimum_quality_score=config.minimum_quality_score,
+        forbidden_words=config.forbidden_words,
+    )
 
     publisher = TelegramPublisher(
         bot_token=config.bot_token,
@@ -56,11 +73,16 @@ def main() -> int:
         database=database,
         publisher=publisher,
         provider_manager=provider_manager,
+        quality_checker=quality_checker,
+        duplicate_detector=duplicate_detector,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
         enable_summary=config.enable_summary,
         enable_publish=config.enable_publish,
+        minimum_quality_score=config.minimum_quality_score,
+        duplicate_threshold=config.duplicate_threshold,
+        forbidden_words=config.forbidden_words,
     )
     stats = PipelineManager(context).run()
 

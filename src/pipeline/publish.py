@@ -18,6 +18,27 @@ class PublishStage(PipelineStage):
         if publication is None:
             raise RuntimeError("PublishStage: publication is missing")
 
+        report = context.quality_report
+        if report is None:
+            context.reject("publish: missing quality report")
+            context.stats["rejected"] += 1
+            self.logger.error("PublishStage: quality report is missing")
+            return context
+
+        if report.duplicates or not report.valid:
+            context.reject(
+                "publish: blocked by quality report "
+                f"(valid={report.valid}, duplicates={report.duplicates})"
+            )
+            context.stats["skipped" if report.duplicates else "rejected"] += 1
+            self.logger.warning(
+                "PublishStage: skip publish for %s valid=%s duplicates=%s",
+                publication.url,
+                report.valid,
+                report.duplicates,
+            )
+            return context
+
         message = format_telegram_message(publication)
         self.logger.info("PublishStage: sending %s", publication.url)
 
@@ -29,14 +50,22 @@ class PublishStage(PipelineStage):
                 status="success",
                 notes=publication.metadata.get("summary", publication.published),
             )
-            if saved:
+            stored = context.duplicate_detector.save_article(
+                title=publication.title,
+                content=publication.text or "",
+                source=publication.source,
+            )
+            if saved and stored:
                 context.stats["published"] += 1
                 self.logger.info("PublishStage: published %s", publication.url)
             else:
                 context.stats["errors"] += 1
                 self.logger.error(
-                    "PublishStage: sent but failed to save %s",
+                    "PublishStage: sent but failed to persist %s "
+                    "(publications=%s published_articles=%s)",
                     publication.url,
+                    saved,
+                    stored,
                 )
             return context
 

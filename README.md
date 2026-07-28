@@ -36,6 +36,7 @@ Everything should remain **free to run** and easy to extend.
 - RSS / Atom feed reader (`feedparser`, multi-feed)
 - End-to-end pipeline: RSS → Normalize → AI → Validation → Telegram
 - Staged AI Content Pipeline (`src/pipeline/`, `PipelineManager`)
+- Quality control & duplicate detection (`src/quality/`)
 - Pluggable AI providers with automatic fallback (`ProviderManager`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
@@ -129,6 +130,22 @@ telegram-ai-publisher/
 │   ├── database.py         # Persistence layer
 │   ├── rss.py              # RSS / feed ingestion
 │   ├── processor.py        # Content processing layer
+│   ├── pipeline/           # AI content pipeline stages
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── manager.py
+│   │   ├── collect.py
+│   │   ├── normalize.py
+│   │   ├── rewrite.py
+│   │   ├── title.py
+│   │   ├── summary.py
+│   │   ├── validation.py
+│   │   └── publish.py
+│   ├── quality/            # Quality control & deduplication
+│   │   ├── __init__.py
+│   │   ├── quality_checker.py
+│   │   ├── duplicate_detector.py
+│   │   └── similarity.py
 │   ├── providers/          # AI provider adapters + ProviderManager
 │   │   ├── __init__.py
 │   │   ├── base_provider.py
@@ -212,6 +229,10 @@ cp config/config.example.json config/config.json
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
   "ai_provider": "auto",
+  "enable_rewrite": true,
+  "enable_title": true,
+  "enable_summary": true,
+  "enable_publish": true,
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
   ],
@@ -390,6 +411,127 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 ```
 
 Повторный запуск не дублирует уже сохранённые URL.
+
+---
+
+## AI Content Pipeline
+
+`src/pipeline/` — пошаговый конвейер обработки контента.
+
+### Схема Pipeline
+
+```text
+Collect (RSS)
+    │
+    ▼
+Normalize (HTML / whitespace → Publication)
+    │
+    ▼
+Rewrite (ProviderManager + PromptManager / telegram)
+    │   enable_rewrite
+    ▼
+Title (AI title ≤ 70 chars)
+    │   enable_title
+    ▼
+Summary (AI summary ≤ 200 chars → metadata.summary)
+    │   enable_summary
+    ▼
+Validation (QualityChecker + DuplicateDetector)
+    │
+    ▼
+Publish (Telegram + published_articles)
+        enable_publish
+```
+
+Ошибка на одном RSS-элементе логируется; конвейер продолжает со следующим.
+
+### Этапы
+
+| Класс | Назначение |
+|-------|------------|
+| `CollectStage` | получить записи из RSS |
+| `NormalizeStage` | очистить HTML и пробелы |
+| `RewriteStage` | AI rewrite (`prompts/telegram.txt`) |
+| `TitleStage` | AI заголовок (`prompts/title.txt`) |
+| `SummaryStage` | AI summary (`prompts/summary.txt`) |
+| `ValidationStage` | QualityChecker / дедупликация |
+| `PublishStage` | отправка в Telegram + `published_articles` |
+
+Базовый класс: `PipelineStage` (логирует start / end / error).
+Оркестратор: `PipelineManager`.
+
+### Конфиг
+
+```json
+"enable_rewrite": true,
+"enable_title": true,
+"enable_summary": true,
+"enable_publish": true,
+"minimum_quality_score": 70,
+"duplicate_threshold": 0.9,
+"forbidden_words": []
+```
+
+### Запуск
+
+```bash
+python src/main.py
+```
+
+Логи: консоль + `logs/app.log`.
+
+---
+
+## Quality Control
+
+`src/quality/quality_checker.py` проверяет текст перед публикацией:
+
+- пустой / слишком короткий (<150) / слишком длинный (>4000)
+- повторяющиеся предложения и абзацы
+- слишком много эмодзи / заглавных букв
+- наличие URL / HTML / Markdown
+- запрещённые слова (`forbidden_words`)
+- процент уникальности текста
+
+Результат — `QualityReport`:
+
+```json
+{
+  "valid": true,
+  "score": 96,
+  "duplicates": false,
+  "warnings": [],
+  "errors": []
+}
+```
+
+Публикация разрешена только при `valid == true` и `duplicates == false`,
+а также `score >= minimum_quality_score`.
+
+---
+
+## Duplicate Detection
+
+`src/quality/duplicate_detector.py` хранит опубликованные материалы в SQLite
+(`data/publisher.db`, таблица `published_articles`):
+
+| Поле | Описание |
+|------|----------|
+| `id` | PRIMARY KEY |
+| `title` | заголовок |
+| `hash` | hash нормализованного title |
+| `content_hash` | hash нормализованного текста |
+| `published_at` | ISO-8601 UTC |
+| `source` | источник |
+| `content` | текст (для similarity) |
+
+Перед публикацией проверяются:
+
+1. точное совпадение `hash`
+2. точное совпадение `content_hash`
+3. similarity через `difflib.SequenceMatcher` (`duplicate_threshold`, по умолчанию 0.9)
+
+После успешной публикации запись автоматически сохраняется в `published_articles`.
 
 ---
 
@@ -609,6 +751,8 @@ cp config/config.example.json config/config.json
 - [x] AI provider architecture (`providers/`, `mock`)
 - [x] Real AI providers + ProviderManager fallback
 - [x] PromptManager + file-based prompt templates
+- [x] AI Content Pipeline (`PipelineManager` + stages)
+- [x] Quality control & duplicate detection
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher

@@ -23,6 +23,8 @@ class Config:
         "enable_title": True,
         "enable_summary": True,
         "enable_publish": True,
+        "minimum_quality_score": 70,
+        "duplicate_threshold": 0.9,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -66,6 +68,21 @@ class Config:
         )
         self.enable_publish: bool = self._as_bool(
             self._data.get("enable_publish", self.DEFAULTS["enable_publish"])
+        )
+        self.minimum_quality_score: int = int(
+            self._data.get(
+                "minimum_quality_score",
+                self.DEFAULTS["minimum_quality_score"],
+            )
+        )
+        self.duplicate_threshold: float = float(
+            self._data.get(
+                "duplicate_threshold",
+                self.DEFAULTS["duplicate_threshold"],
+            )
+        )
+        self.forbidden_words: list[str] = self._parse_string_list(
+            self._data.get("forbidden_words", [])
         )
 
     def _load(self) -> dict[str, Any]:
@@ -169,6 +186,19 @@ class Config:
         return bool(value)
 
     @staticmethod
+    def _parse_string_list(raw: Any) -> list[str]:
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            return []
+        values: list[str] = []
+        for item in raw:
+            text = str(item).strip()
+            if text:
+                values.append(text)
+        return values
+
+    @staticmethod
     def _parse_rss_feeds(raw: Any) -> list[str]:
         if raw is None:
             return []
@@ -219,6 +249,9 @@ class Config:
             "enable_title": self.enable_title,
             "enable_summary": self.enable_summary,
             "enable_publish": self.enable_publish,
+            "minimum_quality_score": self.minimum_quality_score,
+            "duplicate_threshold": self.duplicate_threshold,
+            "forbidden_words": list(self.forbidden_words),
             "AI_PROVIDERS": providers,
             "RSS_FEEDS": list(self.rss_feeds),
         }

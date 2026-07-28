@@ -8,6 +8,9 @@
   "enable_title": true,
   "enable_summary": true,
   "enable_publish": true,
+  "minimum_quality_score": 70,
+  "duplicate_threshold": 0.9,
+  "forbidden_words": [],
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
   ],

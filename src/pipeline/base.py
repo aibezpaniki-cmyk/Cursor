@@ -10,6 +10,8 @@ from database import Database
 from logger import get_logger
 from processor import Publication
 from providers.provider_manager import ProviderManager
+from quality.duplicate_detector import DuplicateDetector
+from quality.quality_checker import QualityChecker, QualityReport
 from rss import RSSEntry
 from telegram import TelegramPublisher
 
@@ -21,17 +23,23 @@ class PipelineContext:
     database: Database
     publisher: TelegramPublisher
     provider_manager: ProviderManager
+    quality_checker: QualityChecker
+    duplicate_detector: DuplicateDetector
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True
     enable_title: bool = True
     enable_summary: bool = True
     enable_publish: bool = True
-    min_text_length: int = 50
-    max_text_length: int = 5000
+    minimum_quality_score: int = 70
+    duplicate_threshold: float = 0.9
+    forbidden_words: list[str] = field(default_factory=list)
+    min_text_length: int = 150
+    max_text_length: int = 4000
 
     entries: list[RSSEntry] = field(default_factory=list)
     entry: RSSEntry | None = None
     publication: Publication | None = None
+    quality_report: QualityReport | None = None
     rejected: bool = False
     reject_reason: str = ""
     batch_urls: set[str] = field(default_factory=set)
