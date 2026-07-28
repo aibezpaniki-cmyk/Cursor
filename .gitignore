@@ -53,6 +53,9 @@ logs/*
 images/*
 !images/.gitkeep
 
+# Analytics generated report (keep example scaffold if needed)
+analytics/report.json
+
 # Local config overrides and secrets
 config/config.json
 config/local.*

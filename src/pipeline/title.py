@@ -24,6 +24,12 @@ class TitleStage(PipelineStage):
         original_text = publication.text
         self.logger.info("TitleStage: generating title for %s", publication.url)
         result = context.provider_manager.rewrite(publication, prompt="title")
+        context.extras["ai_time_total"] = float(context.extras.get("ai_time_total", 0.0)) + (
+            float(context.provider_manager.last_duration or 0.0)
+        )
+        if context.provider_manager.last_provider:
+            context.extras["ai_provider"] = context.provider_manager.last_provider
+            context.extras["ai_model"] = context.provider_manager.last_model
         generated = normalize_title(result.text or "", self.MAX_LEN)
         if not generated:
             self.logger.warning(

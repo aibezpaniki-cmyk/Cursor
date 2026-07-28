@@ -55,17 +55,23 @@ class PublishStage(PipelineStage):
                 content=publication.text or "",
                 source=publication.source,
             )
+            remembered = self._remember(context)
             if saved and stored:
                 context.stats["published"] += 1
-                self.logger.info("PublishStage: published %s", publication.url)
+                self.logger.info(
+                    "PublishStage: published %s (history=%s)",
+                    publication.url,
+                    remembered,
+                )
             else:
                 context.stats["errors"] += 1
                 self.logger.error(
                     "PublishStage: sent but failed to persist %s "
-                    "(publications=%s published_articles=%s)",
+                    "(publications=%s published_articles=%s history=%s)",
                     publication.url,
                     saved,
                     stored,
+                    remembered,
                 )
             return context
 
@@ -79,6 +85,46 @@ class PublishStage(PipelineStage):
         context.stats["errors"] += 1
         self.logger.error("PublishStage: telegram send failed for %s", publication.url)
         return context
+
+    def _remember(self, context: PipelineContext) -> bool:
+        history = context.publication_history
+        publication = context.publication
+        report = context.quality_report
+        if history is None or publication is None or report is None:
+            return False
+
+        summary = ""
+        if isinstance(publication.metadata, dict):
+            summary = str(publication.metadata.get("summary", "") or "")
+
+        topic = "Другое"
+        if context.topic_detector is not None:
+            topic = context.topic_detector.detect(
+                title=publication.title,
+                content=publication.text or "",
+                summary=summary,
+            )
+
+        uniqueness = float(getattr(report, "uniqueness", 100.0) or 100.0)
+        duplicate_score = round(max(0.0, (100.0 - uniqueness) / 100.0), 4)
+        rewrite_time = float(
+            context.extras.get("rewrite_time")
+            or context.extras.get("ai_time_total")
+            or 0.0
+        )
+
+        return history.add(
+            source=publication.source,
+            title=publication.title,
+            summary=summary,
+            content=publication.text or "",
+            provider=str(context.extras.get("ai_provider", "") or ""),
+            model=str(context.extras.get("ai_model", "") or ""),
+            quality_score=float(report.score),
+            duplicate_score=duplicate_score,
+            rewrite_time=rewrite_time,
+            topic=topic,
+        )
 
 
 def format_telegram_message(publication) -> str:

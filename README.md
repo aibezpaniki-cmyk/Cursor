@@ -37,6 +37,7 @@ Everything should remain **free to run** and easy to extend.
 - End-to-end pipeline: RSS → Normalize → AI → Validation → Telegram
 - Staged AI Content Pipeline (`src/pipeline/`, `PipelineManager`)
 - Quality control & duplicate detection (`src/quality/`)
+- AI Memory & Analytics (`src/analytics/`, `analytics/report.json`)
 - Pluggable AI providers with automatic fallback (`ProviderManager`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
@@ -123,6 +124,8 @@ telegram-ai-publisher/
 │   ├── summary.txt
 │   ├── title.txt
 │   └── seo.txt
+├── analytics/
+│   └── report.example.json # Analytics report template
 ├── src/
 │   ├── main.py             # Application entry point
 │   ├── config.py           # Configuration loading
@@ -146,6 +149,13 @@ telegram-ai-publisher/
 │   │   ├── quality_checker.py
 │   │   ├── duplicate_detector.py
 │   │   └── similarity.py
+│   ├── analytics/          # AI memory, stats, recommendations
+│   │   ├── __init__.py
+│   │   ├── publication_history.py
+│   │   ├── statistics.py
+│   │   ├── topic_detector.py
+│   │   ├── style_analyzer.py
+│   │   └── recommendations.py
 │   ├── providers/          # AI provider adapters + ProviderManager
 │   │   ├── __init__.py
 │   │   ├── base_provider.py

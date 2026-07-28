@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SQLite table `published_articles` for hash / content_hash / similarity dedup
 - Config: `minimum_quality_score`, `duplicate_threshold`, `forbidden_words`
 - README sections: Quality Control and Duplicate Detection
+- Analytics package (`src/analytics/`) with publication history memory
+- TopicDetector, StyleAnalyzer, Statistics, Recommendations
+- Auto-updated `analytics/report.json` after each run
+- CLI: `python src/main.py --stats`
+- README sections: Analytics / AI Memory / Statistics
 
 ## [0.1.0] - TBD
 

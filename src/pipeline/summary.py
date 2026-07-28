@@ -24,6 +24,12 @@ class SummaryStage(PipelineStage):
         original_text = publication.text
         self.logger.info("SummaryStage: generating summary for %s", publication.url)
         result = context.provider_manager.rewrite(publication, prompt="summary")
+        context.extras["ai_time_total"] = float(context.extras.get("ai_time_total", 0.0)) + (
+            float(context.provider_manager.last_duration or 0.0)
+        )
+        if context.provider_manager.last_provider:
+            context.extras["ai_provider"] = context.provider_manager.last_provider
+            context.extras["ai_model"] = context.provider_manager.last_model
         summary = normalize_summary(result.text or "", self.MAX_LEN)
         metadata = dict(result.metadata or {})
         if summary:

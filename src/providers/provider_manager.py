@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
@@ -43,9 +44,12 @@ class ProviderManager:
         self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
         self.prompt_manager = prompt_manager or PromptManager(prompts_dir)
         self._providers = self._build_providers()
+        self.last_provider: str = ""
+        self.last_model: str = ""
+        self.last_duration: float = 0.0
 
-    def _build_providers(self) -> list[tuple[str, BaseProvider]]:
-        providers: list[tuple[str, BaseProvider]] = []
+    def _build_providers(self) -> list[tuple[str, BaseProvider, ProviderConfig]]:
+        providers: list[tuple[str, BaseProvider, ProviderConfig]] = []
         builders = {
             "openrouter": OpenRouterProvider,
             "hydra": HydraProvider,
@@ -61,7 +65,7 @@ class ProviderManager:
                     name,
                 )
                 continue
-            providers.append((name, builders[name](config)))
+            providers.append((name, builders[name](config), config))
             self.logger.info("ProviderManager: registered provider %s", name)
 
         if not providers:
@@ -92,6 +96,10 @@ class ProviderManager:
         ``telegram``, ``summary``). On total failure returns the original
         publication so the pipeline can continue.
         """
+        self.last_provider = ""
+        self.last_model = ""
+        self.last_duration = 0.0
+
         if publication is None:
             self.logger.error("ProviderManager.rewrite failed: publication is None")
             return publication
@@ -118,7 +126,8 @@ class ProviderManager:
             )
             return publication
 
-        for name, provider in self._providers:
+        for name, provider, config in self._providers:
+            started = time.perf_counter()
             try:
                 self.logger.info(
                     "ProviderManager: trying provider %s (prompt=%s)",
@@ -126,6 +135,7 @@ class ProviderManager:
                     prompt,
                 )
                 result = provider.rewrite(publication, rendered_prompt)
+                duration = time.perf_counter() - started
                 if result is None:
                     self.logger.error(
                         "ProviderManager: %s returned None, trying next",
@@ -138,9 +148,17 @@ class ProviderManager:
                         name,
                     )
                     continue
-                self.logger.info("ProviderManager: success with provider %s", name)
+                self.last_provider = name
+                self.last_model = config.model
+                self.last_duration = duration
+                self.logger.info(
+                    "ProviderManager: success with provider %s (%.2fs)",
+                    name,
+                    duration,
+                )
                 return result
             except Exception as exc:  # noqa: BLE001 — fall through to next provider
+                self.last_duration = time.perf_counter() - started
                 self.logger.error(
                     "ProviderManager: provider %s failed: %s",
                     name,

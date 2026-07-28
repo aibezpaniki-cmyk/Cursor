@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from database import Database
 from logger import get_logger
@@ -14,6 +14,10 @@ from quality.duplicate_detector import DuplicateDetector
 from quality.quality_checker import QualityChecker, QualityReport
 from rss import RSSEntry
 from telegram import TelegramPublisher
+
+if TYPE_CHECKING:
+    from analytics.publication_history import PublicationHistory
+    from analytics.topic_detector import TopicDetector
 
 
 @dataclass
@@ -25,6 +29,8 @@ class PipelineContext:
     provider_manager: ProviderManager
     quality_checker: QualityChecker
     duplicate_detector: DuplicateDetector
+    publication_history: PublicationHistory | None = None
+    topic_detector: TopicDetector | None = None
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True
     enable_title: bool = True

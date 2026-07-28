@@ -67,6 +67,10 @@ class PipelineManager:
             self.context.quality_report = None
             self.context.rejected = False
             self.context.reject_reason = ""
+            self.context.extras["ai_provider"] = ""
+            self.context.extras["ai_model"] = ""
+            self.context.extras["rewrite_time"] = 0.0
+            self.context.extras["ai_time_total"] = 0.0
 
             try:
                 for stage in self.item_stages:
