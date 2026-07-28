@@ -1,0 +1,5 @@
+# Minimal dependencies for telegram-ai-publisher
+# Runtime packages will be added as features are implemented.
+
+# python-dotenv>=1.0.0
+# PyYAML>=6.0
