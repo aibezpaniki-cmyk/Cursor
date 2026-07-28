@@ -34,7 +34,8 @@ Everything should remain **free to run** and easy to extend.
 - Unified logging (console + `logs/app.log`)
 - SQLite publication storage (`data/publisher.db`)
 - RSS / Atom feed reader (`feedparser`, multi-feed)
-- End-to-end pipeline: RSS → Processor → Telegram → Database
+- End-to-end pipeline: RSS → Normalize → AI → Validation → Telegram
+- Staged AI Content Pipeline (`src/pipeline/`, `PipelineManager`)
 - Pluggable AI providers with automatic fallback (`ProviderManager`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL

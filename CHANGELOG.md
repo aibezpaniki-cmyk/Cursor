@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prompt templates under `prompts/` (telegram, dzen, vk, wordpress, summary, title, seo)
 - Processor / ProviderManager accept `prompt=` template name
 - Unit tests: `tests/test_prompt_manager.py`
+- AI Content Pipeline under `src/pipeline/` with staged processing
+- Pipeline flags: `enable_rewrite`, `enable_title`, `enable_summary`, `enable_publish`
+- README section: AI Content Pipeline schema
 
 ## [0.1.0] - TBD
 

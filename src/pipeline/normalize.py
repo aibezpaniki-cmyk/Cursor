@@ -1,0 +1,60 @@
+"""Normalize stage — clean HTML and whitespace, build Publication."""
+
+from __future__ import annotations
+
+import html
+import re
+
+from pipeline.base import PipelineContext, PipelineStage
+from processor import Publication
+
+
+_TAG_RE = re.compile(r"<[^>]+>", re.DOTALL)
+_SPACE_RE = re.compile(r"\s+")
+
+
+def strip_html(value: str) -> str:
+    """Remove HTML tags and unescape entities."""
+    text = _TAG_RE.sub(" ", value or "")
+    text = html.unescape(text)
+    return text
+
+
+def normalize_whitespace(value: str) -> str:
+    """Collapse repeated whitespace and trim."""
+    return _SPACE_RE.sub(" ", value or "").strip()
+
+
+class NormalizeStage(PipelineStage):
+    """Convert the current RSS entry into a cleaned ``Publication``."""
+
+    name = "normalize"
+
+    def process(self, context: PipelineContext) -> PipelineContext:
+        entry = context.entry
+        if entry is None:
+            raise RuntimeError("NormalizeStage: context.entry is missing")
+
+        title = normalize_whitespace(strip_html(entry.title or ""))
+        text = normalize_whitespace(strip_html(entry.summary or ""))
+        url = (entry.url or "").strip()
+        source = (entry.source or "").strip()
+        published = (entry.published or "").strip()
+
+        if not url:
+            context.reject("normalize: empty url")
+            self.logger.error("NormalizeStage: empty url for title=%r", title)
+            return context
+
+        context.publication = Publication(
+            title=title or "(no title)",
+            text=text,
+            url=url,
+            source=source,
+            published=published,
+            tags=[],
+            image=None,
+            metadata={},
+        )
+        self.logger.info("NormalizeStage: normalized %s", url)
+        return context

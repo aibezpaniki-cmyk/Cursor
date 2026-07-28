@@ -19,6 +19,10 @@ class Config:
         "TIMEZONE": "UTC",
         "LOG_LEVEL": "INFO",
         "ai_provider": "auto",
+        "enable_rewrite": True,
+        "enable_title": True,
+        "enable_summary": True,
+        "enable_publish": True,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -50,6 +54,18 @@ class Config:
         ).strip().lower() or self.DEFAULTS["ai_provider"]
         self.ai_providers: dict[str, Any] = self._parse_ai_providers(
             self._data.get("AI_PROVIDERS", {})
+        )
+        self.enable_rewrite: bool = self._as_bool(
+            self._data.get("enable_rewrite", self.DEFAULTS["enable_rewrite"])
+        )
+        self.enable_title: bool = self._as_bool(
+            self._data.get("enable_title", self.DEFAULTS["enable_title"])
+        )
+        self.enable_summary: bool = self._as_bool(
+            self._data.get("enable_summary", self.DEFAULTS["enable_summary"])
+        )
+        self.enable_publish: bool = self._as_bool(
+            self._data.get("enable_publish", self.DEFAULTS["enable_publish"])
         )
 
     def _load(self) -> dict[str, Any]:
@@ -140,6 +156,19 @@ class Config:
             )
 
     @staticmethod
+    def _as_bool(value: Any) -> bool:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value)
+        text = str(value or "").strip().lower()
+        if text in {"1", "true", "yes", "on"}:
+            return True
+        if text in {"0", "false", "no", "off", ""}:
+            return False
+        return bool(value)
+
+    @staticmethod
     def _parse_rss_feeds(raw: Any) -> list[str]:
         if raw is None:
             return []
@@ -186,6 +215,10 @@ class Config:
             "TIMEZONE": self.timezone,
             "LOG_LEVEL": self.log_level,
             "ai_provider": self.ai_provider,
+            "enable_rewrite": self.enable_rewrite,
+            "enable_title": self.enable_title,
+            "enable_summary": self.enable_summary,
+            "enable_publish": self.enable_publish,
             "AI_PROVIDERS": providers,
             "RSS_FEEDS": list(self.rss_feeds),
         }

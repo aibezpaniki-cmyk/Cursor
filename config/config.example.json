@@ -4,6 +4,10 @@
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
   "ai_provider": "auto",
+  "enable_rewrite": true,
+  "enable_title": true,
+  "enable_summary": true,
+  "enable_publish": true,
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
   ],
