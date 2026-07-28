@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Auto-updated `analytics/report.json` after each run
 - CLI: `python src/main.py --stats`
 - README sections: Analytics / AI Memory / Statistics
+- Knowledge Base under `knowledge/` for developers and AI agents
+- Docs guides under `docs/` and ADRs under `docs/adr/`
+- Examples, best practices, and templates for extending the system
 
 ## [0.1.0] - TBD
 
