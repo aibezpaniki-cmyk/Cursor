@@ -17,6 +17,7 @@ from analytics import AnalyticsService
 from config import Config, ConfigError
 from database import Database
 from logger import setup_logger
+from parsers import ParserManager, ResearchManager
 from pipeline.base import PipelineContext
 from pipeline.manager import PipelineManager
 from providers.provider_manager import ProviderManager
@@ -93,6 +94,13 @@ def build_runtime(
         ai_providers=config.ai_providers,
         prompts_dir=ROOT / "prompts",
     )
+    parser_manager = ParserManager(
+        firecrawl=config.firecrawl,
+        scrapecreators=config.scrapecreators,
+        html=config.html_parser,
+        cache_dir=ROOT / "cache",
+    )
+    research_manager = ResearchManager(parser_manager)
     return (
         logger,
         database,
@@ -100,6 +108,7 @@ def build_runtime(
         quality_checker,
         publisher,
         provider_manager,
+        research_manager,
     )
 
 
@@ -124,6 +133,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         quality_checker,
         publisher,
         provider_manager,
+        _research_manager,
     ) = runtime
 
     context = PipelineContext(
@@ -160,6 +170,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         quality_checker,
         publisher,
         provider_manager,
+        research_manager,
     ) = runtime
 
     context = AgentContext(
@@ -171,6 +182,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         analytics=analytics,
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
+        research_manager=research_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,

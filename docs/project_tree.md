@@ -15,6 +15,7 @@ telegram-ai-publisher/
 ├── src/
 │   ├── main.py
 │   ├── agents/                # Multi-Agent System
+│   ├── parsers/               # Multi Parser Layer
 │   ├── pipeline/
 │   ├── providers/
 │   ├── quality/
@@ -26,6 +27,7 @@ telegram-ai-publisher/
 ├── logs/
 │   ├── app.log
 │   └── agents.log
+├── cache/                     # Parsed URL cache
 └── tests/
 ```
 

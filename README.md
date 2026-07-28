@@ -129,9 +129,42 @@ flowchart TD
 
 ---
 
+## Parser Layer
+
+Multi-parser слой в `src/parsers/` извлекает полный текст статьи по URL.
+
+```text
+Firecrawl → ScrapeCreators → HTML Parser → Error
+```
+
+```mermaid
+flowchart TD
+  URL[URL] --> PM[ParserManager]
+  PM --> FC[Firecrawl]
+  FC -->|fail| SC[ScrapeCreators]
+  SC -->|fail| HTML[HtmlParser]
+  FC -->|ok| PA[ParsedArticle]
+  SC -->|ok| PA
+  HTML -->|ok| PA
+  HTML -->|fail| ERR[ParserError]
+  PA --> RM[ResearchManager]
+  RM --> RA[ResearchAgent]
+```
+
+- Единый объект: `ParsedArticle` (`title`, `content`, `author`, `published_at`, `language`, `url`, `images`, `metadata`)
+- Кэш: `cache/` — один URL не скачивается повторно
+- `ResearchManager` знает только `ParserManager`, не конкретный парсер
+- Конфиг: `FIRECRAWL` / `SCRAPECREATORS` / `HTML` (`enabled`, `timeout`, `api_key`)
+- Логи: парсер, время, размер статьи
+
+Документы: [docs/parsers.md](docs/parsers.md), [knowledge/parsers/README.md](knowledge/parsers/README.md)
+
+---
+
 ## Возможности
 
 - RSS / Atom ingestion
+- Multi-parser article fetch (Firecrawl / ScrapeCreators / HTML)
 - AI rewrite с fallback провайдеров
 - File-based prompts
 - Quality Control + duplicate detection
@@ -155,6 +188,7 @@ flowchart TD
 - Pipeline / Quality / Analytics
 - Knowledge Base + docs/ADR
 - Multi-Agent System (`src/agents/`)
+- Multi Parser Layer (`src/parsers/`)
 
 ### Далее
 
@@ -173,11 +207,13 @@ flowchart TD
 
 - `src/` — код
 - `src/agents/` — multi-agent слой
+- `src/parsers/` — multi-parser слой
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов
 - `config/` — конфигурация
 - `analytics/` — отчёты
+- `cache/` — кэш спарсенных URL
 - `logs/agents.log` — лог агентов
 
 ---

@@ -12,6 +12,7 @@
 | [providers](providers/README.md) | AI-провайдеры и fallback |
 | [pipeline](pipeline/README.md) | Конвейер обработки |
 | [agents](agents/README.md) | Multi-Agent Architecture |
+| [parsers](parsers/README.md) | Multi Parser Layer |
 | [prompts](prompts/README.md) | PromptManager и шаблоны |
 | [quality](quality/README.md) | Quality Control и дедупликация |
 | [analytics](analytics/README.md) | AI Memory и статистика |

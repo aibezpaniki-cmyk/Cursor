@@ -36,5 +36,21 @@
       "model": "mistralai/Mistral-7B-Instruct-v0.3",
       "timeout": 90
     }
+  },
+  "FIRECRAWL": {
+    "enabled": true,
+    "api_key": "YOUR_FIRECRAWL_API_KEY",
+    "base_url": "https://api.firecrawl.dev",
+    "timeout": 60
+  },
+  "SCRAPECREATORS": {
+    "enabled": true,
+    "api_key": "YOUR_SCRAPECREATORS_API_KEY",
+    "base_url": "https://api.scrapecreators.com",
+    "timeout": 45
+  },
+  "HTML": {
+    "enabled": true,
+    "timeout": 30
   }
 }

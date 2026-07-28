@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from analytics import AnalyticsService
     from analytics.publication_history import PublicationHistory
     from analytics.topic_detector import TopicDetector
+    from parsers.research_manager import ResearchManager
 
 
 @dataclass
@@ -38,6 +39,7 @@ class AgentContext:
     analytics: AnalyticsService | None = None
     publication_history: PublicationHistory | None = None
     topic_detector: TopicDetector | None = None
+    research_manager: ResearchManager | None = None
 
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True

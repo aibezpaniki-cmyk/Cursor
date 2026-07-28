@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AgentResult` / `AgentReport` dataclasses and `logs/agents.log`
 - CLI flag `--agents` (Pipeline remains the default path)
 - README / docs / knowledge: Multi-Agent Architecture
+- Multi Parser Layer under `src/parsers/` (`ParserManager`, Firecrawl / ScrapeCreators / HTML)
+- Unified `ParsedArticle`, URL disk cache in `cache/`, `ResearchManager` facade
+- Config sections: `FIRECRAWL`, `SCRAPECREATORS`, `HTML`
+- README / docs / knowledge: Parser Layer
 
 ## [0.1.0] - TBD
 

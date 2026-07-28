@@ -9,6 +9,7 @@
 - Pipeline, Quality, Analytics
 - Knowledge Base
 - Multi-Agent System (`src/agents/`)
+- Multi Parser Layer (`src/parsers/`)
 
 ## Далее
 

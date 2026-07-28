@@ -45,14 +45,18 @@ class AgentManager:
         self.collect_stage = CollectStage()
         self.normalize_stage = NormalizeStage()
         self.agents: list[BaseAgent] = list(agents) if agents is not None else self.default_agents(
-            topic_detector=context.topic_detector
+            topic_detector=context.topic_detector,
+            research_manager=context.research_manager,
         )
 
     @staticmethod
-    def default_agents(topic_detector=None) -> list[BaseAgent]:
+    def default_agents(topic_detector=None, research_manager=None) -> list[BaseAgent]:
         """Build the standard processing chain."""
         return [
-            ResearchAgent(topic_detector=topic_detector),
+            ResearchAgent(
+                topic_detector=topic_detector,
+                research_manager=research_manager,
+            ),
             RewriteAgent(),
             TitleAgent(),
             SummaryAgent(),

@@ -84,6 +84,19 @@ class Config:
         self.forbidden_words: list[str] = self._parse_string_list(
             self._data.get("forbidden_words", [])
         )
+        self.firecrawl: dict[str, Any] = self._parse_parser_section(
+            self._data.get("FIRECRAWL", {}),
+            default_timeout=60,
+        )
+        self.scrapecreators: dict[str, Any] = self._parse_parser_section(
+            self._data.get("SCRAPECREATORS", {}),
+            default_timeout=45,
+        )
+        self.html_parser: dict[str, Any] = self._parse_parser_section(
+            self._data.get("HTML", {}),
+            default_timeout=30,
+            require_api_key=False,
+        )
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -172,6 +185,13 @@ class Config:
                 f"File: {self.path}"
             )
 
+        for section in ("FIRECRAWL", "SCRAPECREATORS", "HTML"):
+            if section in self._data and not isinstance(self._data[section], dict):
+                raise ConfigError(
+                    f"{section} must be a JSON object with enabled/timeout/api_key.\n"
+                    f"File: {self.path}"
+                )
+
     @staticmethod
     def _as_bool(value: Any) -> bool:
         if isinstance(value, bool):
@@ -226,6 +246,44 @@ class Config:
                 parsed[key] = {}
         return parsed
 
+    @classmethod
+    def _parse_parser_section(
+        cls,
+        raw: Any,
+        default_timeout: int = 30,
+        require_api_key: bool = True,
+    ) -> dict[str, Any]:
+        data = raw if isinstance(raw, dict) else {}
+        enabled = cls._as_bool(data.get("enabled", True))
+        timeout_raw = data.get("timeout", default_timeout)
+        try:
+            timeout = int(timeout_raw)
+        except (TypeError, ValueError):
+            timeout = default_timeout
+        if timeout <= 0:
+            timeout = default_timeout
+        api_key = str(data.get("api_key", "") or "").strip()
+        base_url = str(data.get("base_url", "") or "").strip()
+        result: dict[str, Any] = {
+            "enabled": enabled,
+            "timeout": timeout,
+            "api_key": api_key,
+        }
+        if base_url:
+            result["base_url"] = base_url
+        if not require_api_key:
+            result.setdefault("api_key", "")
+        return result
+
+    @staticmethod
+    def _mask_secret(value: str) -> str:
+        text = str(value or "")
+        if not text:
+            return ""
+        if len(text) > 8:
+            return f"{text[:4]}…{text[-4:]}"
+        return "***"
+
     def as_dict(self) -> dict[str, Any]:
         """Return a safe copy of settings (secrets masked)."""
         token = self.bot_token
@@ -235,10 +293,15 @@ class Config:
             safe = dict(settings)
             api_key = str(safe.get("api_key", "") or "")
             if api_key:
-                safe["api_key"] = (
-                    f"{api_key[:4]}…{api_key[-4:]}" if len(api_key) > 8 else "***"
-                )
+                safe["api_key"] = self._mask_secret(api_key)
             providers[name] = safe
+
+        def mask_parser(section: dict[str, Any]) -> dict[str, Any]:
+            safe = dict(section)
+            if safe.get("api_key"):
+                safe["api_key"] = self._mask_secret(str(safe["api_key"]))
+            return safe
+
         return {
             "BOT_TOKEN": masked,
             "CHANNEL_ID": self.channel_id,
@@ -253,5 +316,8 @@ class Config:
             "duplicate_threshold": self.duplicate_threshold,
             "forbidden_words": list(self.forbidden_words),
             "AI_PROVIDERS": providers,
+            "FIRECRAWL": mask_parser(self.firecrawl),
+            "SCRAPECREATORS": mask_parser(self.scrapecreators),
+            "HTML": mask_parser(self.html_parser),
             "RSS_FEEDS": list(self.rss_feeds),
         }
