@@ -17,6 +17,7 @@ from analytics import AnalyticsService
 from config import Config, ConfigError
 from database import Database
 from logger import setup_logger
+from memory import MemoryManager
 from parsers import ParserManager, ResearchManager
 from pipeline.base import PipelineContext
 from pipeline.manager import PipelineManager
@@ -45,6 +46,7 @@ def build_analytics(root: Path, db_path: Path) -> AnalyticsService:
     return AnalyticsService(
         db_path=db_path,
         report_path=root / "analytics" / "report.json",
+        memory_db_path=root / "data" / "memory.db",
     )
 
 
@@ -101,6 +103,11 @@ def build_runtime(
         cache_dir=ROOT / "cache",
     )
     research_manager = ResearchManager(parser_manager)
+    memory_manager = MemoryManager(db_path=ROOT / "data" / "memory.db")
+    if not memory_manager.initialize():
+        logger.error("MemoryManager initialization failed.")
+        return 1
+    analytics.attach_memory(memory_manager)
     return (
         logger,
         database,
@@ -109,6 +116,7 @@ def build_runtime(
         publisher,
         provider_manager,
         research_manager,
+        memory_manager,
     )
 
 
@@ -134,6 +142,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
         publisher,
         provider_manager,
         _research_manager,
+        _memory_manager,
     ) = runtime
 
     context = PipelineContext(
@@ -171,6 +180,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         publisher,
         provider_manager,
         research_manager,
+        memory_manager,
     ) = runtime
 
     context = AgentContext(
@@ -183,6 +193,7 @@ def run_agents(config: Config, analytics: AnalyticsService) -> int:
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
         research_manager=research_manager,
+        memory_manager=memory_manager,
         rss_feeds=config.rss_feeds,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,

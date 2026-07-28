@@ -6,6 +6,7 @@ from agents.analytics import AnalyticsAgent
 from agents.base import BaseAgent
 from agents.context import AgentContext
 from agents.manager import AgentManager
+from agents.memory import MemoryAgent
 from agents.publisher import PublisherAgent
 from agents.quality import QualityAgent
 from agents.research import ResearchAgent
@@ -22,6 +23,7 @@ __all__ = [
     "AgentResult",
     "AnalyticsAgent",
     "BaseAgent",
+    "MemoryAgent",
     "PublisherAgent",
     "QualityAgent",
     "ResearchAgent",

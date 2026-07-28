@@ -12,6 +12,7 @@
 - Knowledge Base
 - Multi-Agent System
 - Multi Parser Layer
+- Long-Term Memory / Knowledge Graph
 
 ## Next
 

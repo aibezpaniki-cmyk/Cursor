@@ -19,6 +19,8 @@ RSS
  ↓
 ResearchAgent
  ↓
+MemoryAgent
+ ↓
 RewriteAgent
  ↓
 TitleAgent

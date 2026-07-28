@@ -104,14 +104,15 @@ python src/main.py --agents
 Поток:
 
 ```text
-RSS → Research → Rewrite → Title → Summary → SEO → Quality → Publisher → Analytics
+RSS → Research → Memory → Rewrite → Title → Summary → SEO → Quality → Publisher → Analytics
 ```
 
 ```mermaid
 flowchart TD
   subgraph AgentManager
     RSS[RSS] --> Research[ResearchAgent]
-    Research --> Rewrite[RewriteAgent]
+    Research --> Memory[MemoryAgent]
+    Memory --> Rewrite[RewriteAgent]
     Rewrite --> Title[TitleAgent]
     Title --> Summary[SummaryAgent]
     Summary --> SEO[SEOAgent]
@@ -126,6 +127,38 @@ flowchart TD
 `AgentManager` запускает цепочку, передаёт результаты дальше, собирает `AgentReport`, пишет тайминги в `logs/agents.log` и продолжает работу при ошибке отдельного агента.
 
 Документы: [docs/agents.md](docs/agents.md), [knowledge/agents/README.md](knowledge/agents/README.md)
+
+---
+
+## Long-Term Memory
+
+SQLite-память `data/memory.db`: сущности, факты, темы, публикации, эмбеддинги.
+
+`MemoryManager` принимает `ResearchReport`, обновляет базу и Knowledge Graph, ищет похожие публикации/темы.
+
+Лог: `logs/memory.log`
+
+Документы: [docs/memory.md](docs/memory.md), [knowledge/memory/README.md](knowledge/memory/README.md)
+
+---
+
+## Knowledge Graph
+
+Связи между сущностями (компания → продукт, человек → компания, …):
+
+```mermaid
+flowchart LR
+  OpenAI[OpenAI] -->|produces| ChatGPT
+  OpenAI -->|produces| GPT4[GPT-4]
+  OpenAI -->|produces| GPT5[GPT-5]
+  Microsoft -->|partners_with| OpenAI
+  Google -->|produces| Gemini
+  Anthropic -->|produces| Claude
+```
+
+`EntityResolver` связывает псевдонимы: OpenAI / Open AI / ChatGPT / GPT / GPT-4 / GPT-5.
+
+Документы: [docs/knowledge_graph.md](docs/knowledge_graph.md), [knowledge/knowledge_graph/README.md](knowledge/knowledge_graph/README.md)
 
 ---
 
@@ -171,6 +204,7 @@ flowchart TD
 - Telegram Bot API publishing (`requests`)
 - AI Memory + recommendations
 - Multi-Agent System (`AgentManager`)
+- Long-term Memory + Knowledge Graph (`data/memory.db`)
 - Knowledge Base для разработчиков и агентов
 
 Планируется: scheduler, Дзен/VK/WordPress, image pipeline, CI/Docker.
@@ -189,6 +223,7 @@ flowchart TD
 - Knowledge Base + docs/ADR
 - Multi-Agent System (`src/agents/`)
 - Multi Parser Layer (`src/parsers/`)
+- Long-Term Memory + Knowledge Graph (`src/memory/`)
 
 ### Далее
 
@@ -208,13 +243,15 @@ flowchart TD
 - `src/` — код
 - `src/agents/` — multi-agent слой
 - `src/parsers/` — multi-parser слой
+- `src/memory/` — long-term memory / knowledge graph
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов
 - `config/` — конфигурация
 - `analytics/` — отчёты
 - `cache/` — кэш спарсенных URL
-- `logs/agents.log` — лог агентов
+- `data/memory.db` — память сущностей и связей
+- `logs/agents.log` / `logs/memory.log`
 
 ---
 

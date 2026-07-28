@@ -65,6 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unified `ParsedArticle`, URL disk cache in `cache/`, `ResearchManager` facade
 - Config sections: `FIRECRAWL`, `SCRAPECREATORS`, `HTML`
 - README / docs / knowledge: Parser Layer
+- Long-term Memory & Knowledge Graph under `src/memory/` (`MemoryManager`, `memory.db`)
+- `MemoryAgent` in AgentManager between Research and Rewrite
+- Analytics section `memory`; logs: `logs/memory.log`
+- README / knowledge: Long-Term Memory and Knowledge Graph
 
 ## [0.1.0] - TBD
 

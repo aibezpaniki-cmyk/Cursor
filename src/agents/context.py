@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from analytics import AnalyticsService
     from analytics.publication_history import PublicationHistory
     from analytics.topic_detector import TopicDetector
+    from memory.memory_manager import MemoryManager
     from parsers.research_manager import ResearchManager
 
 
@@ -40,6 +41,7 @@ class AgentContext:
     publication_history: PublicationHistory | None = None
     topic_detector: TopicDetector | None = None
     research_manager: ResearchManager | None = None
+    memory_manager: MemoryManager | None = None
 
     rss_feeds: list[str] = field(default_factory=list)
     enable_rewrite: bool = True
@@ -56,7 +58,13 @@ class AgentContext:
     quality_report: QualityReport | None = None
 
     research: dict[str, Any] = field(default_factory=dict)
+    research_report: dict[str, Any] = field(default_factory=dict)
     seo: dict[str, Any] = field(default_factory=dict)
+    memory_context: dict[str, Any] = field(default_factory=dict)
+    memory_report: dict[str, Any] = field(default_factory=dict)
+    similar_publications: list[dict[str, Any]] = field(default_factory=list)
+    related_facts: list[dict[str, Any]] = field(default_factory=list)
+    knowledge_graph_context: list[dict[str, Any]] = field(default_factory=list)
 
     abort_remaining: bool = False
     abort_reason: str = ""
@@ -81,7 +89,13 @@ class AgentContext:
         self.publication = None
         self.quality_report = None
         self.research = {}
+        self.research_report = {}
         self.seo = {}
+        self.memory_context = {}
+        self.memory_report = {}
+        self.similar_publications = []
+        self.related_facts = []
+        self.knowledge_graph_context = []
         self.abort_remaining = False
         self.abort_reason = ""
         self.last_result = None
@@ -90,6 +104,9 @@ class AgentContext:
         self.extras["ai_model"] = ""
         self.extras["rewrite_time"] = 0.0
         self.extras["ai_time_total"] = 0.0
+        self.extras.pop("memory_report", None)
+        self.extras.pop("memory_context", None)
+        self.extras.pop("memory_brief", None)
 
     def abort(self, reason: str) -> None:
         """Soft-stop remaining agents for the current item when possible."""

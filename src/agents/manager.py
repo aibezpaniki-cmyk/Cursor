@@ -9,6 +9,7 @@ from typing import Iterable
 from agents.analytics import AnalyticsAgent
 from agents.base import BaseAgent
 from agents.context import AgentContext
+from agents.memory import MemoryAgent
 from agents.publisher import PublisherAgent
 from agents.quality import QualityAgent
 from agents.research import ResearchAgent
@@ -47,16 +48,22 @@ class AgentManager:
         self.agents: list[BaseAgent] = list(agents) if agents is not None else self.default_agents(
             topic_detector=context.topic_detector,
             research_manager=context.research_manager,
+            memory_manager=context.memory_manager,
         )
 
     @staticmethod
-    def default_agents(topic_detector=None, research_manager=None) -> list[BaseAgent]:
+    def default_agents(
+        topic_detector=None,
+        research_manager=None,
+        memory_manager=None,
+    ) -> list[BaseAgent]:
         """Build the standard processing chain."""
         return [
             ResearchAgent(
                 topic_detector=topic_detector,
                 research_manager=research_manager,
             ),
+            MemoryAgent(memory_manager=memory_manager),
             RewriteAgent(),
             TitleAgent(),
             SummaryAgent(),

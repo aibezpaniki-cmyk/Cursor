@@ -16,6 +16,7 @@ telegram-ai-publisher/
 │   ├── main.py
 │   ├── agents/                # Multi-Agent System
 │   ├── parsers/               # Multi Parser Layer
+│   ├── memory/                # Long-Term Memory / Knowledge Graph
 │   ├── pipeline/
 │   ├── providers/
 │   ├── quality/

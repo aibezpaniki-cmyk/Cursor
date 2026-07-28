@@ -17,7 +17,8 @@ python src/main.py --agents # AgentManager
 flowchart TD
   RSS[RSS Collect] --> N[Normalize]
   N --> R[ResearchAgent]
-  R --> W[RewriteAgent]
+  R --> M[MemoryAgent]
+  M --> W[RewriteAgent]
   W --> T[TitleAgent]
   T --> S[SummaryAgent]
   S --> SEO[SEOAgent]

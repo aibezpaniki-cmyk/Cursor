@@ -28,6 +28,7 @@ class AnalyticsSnapshot:
     provider_usage: dict[str, int] = field(default_factory=dict)
     topics: dict[str, int] = field(default_factory=dict)
     style: dict[str, float | int] = field(default_factory=dict)
+    memory: dict[str, Any] = field(default_factory=dict)
     recommendations: list[str] = field(default_factory=list)
     run_stats: dict[str, int] = field(default_factory=dict)
 
@@ -43,10 +44,12 @@ class Statistics:
         history: PublicationHistory,
         topic_detector: TopicDetector | None = None,
         style_analyzer: StyleAnalyzer | None = None,
+        memory_manager: Any | None = None,
     ) -> None:
         self.history = history
         self.topic_detector = topic_detector or TopicDetector()
         self.style_analyzer = style_analyzer or StyleAnalyzer()
+        self.memory_manager = memory_manager
         self.logger = get_logger()
 
     def build(
@@ -90,6 +93,8 @@ class Statistics:
             [record.content for record in records]
         )
 
+        memory_section = self._memory_section(run)
+
         snapshot = AnalyticsSnapshot(
             publications=publications,
             skips=skips,
@@ -106,16 +111,54 @@ class Statistics:
             provider_usage=dict(providers),
             topics=dict(topics),
             style=style_metrics.to_dict(),
+            memory=memory_section,
             recommendations=list(recommendations or []),
             run_stats=run,
         )
         self.logger.info(
-            "Statistics: publications=%s success_rate=%s%% avg_quality=%s",
+            "Statistics: publications=%s success_rate=%s%% avg_quality=%s memory=%s",
             snapshot.publications,
             snapshot.success_rate,
             snapshot.avg_quality_score,
+            memory_section,
         )
         return snapshot
+
+    def _memory_section(self, run: dict[str, int]) -> dict[str, Any]:
+        """Build Analytics → Memory section."""
+        section: dict[str, Any] = {
+            "new_entities": 0,
+            "new_facts": 0,
+            "duplicates": int(run.get("skipped", 0)),
+            "relations": 0,
+            "knowledge_base_growth": {
+                "entities": 0,
+                "facts": 0,
+                "relations": 0,
+                "topics": 0,
+                "publications": 0,
+            },
+        }
+        manager = self.memory_manager
+        if manager is None:
+            return section
+        try:
+            stats = manager.stats()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Statistics: memory stats failed (%s)", exc)
+            return section
+        section["relations"] = int(stats.get("relations", 0) or 0)
+        section["knowledge_base_growth"] = {
+            "entities": int(stats.get("entities", 0) or 0),
+            "facts": int(stats.get("facts", 0) or 0),
+            "relations": int(stats.get("relations", 0) or 0),
+            "topics": int(stats.get("topics", 0) or 0),
+            "publications": int(stats.get("publications", 0) or 0),
+        }
+        # Approximate "new" as current totals when no delta tracker is present.
+        section["new_entities"] = int(stats.get("entities", 0) or 0)
+        section["new_facts"] = int(stats.get("facts", 0) or 0)
+        return section
 
     @staticmethod
     def _count_duplicate_like(
@@ -147,6 +190,10 @@ class Statistics:
                 f"caps={snapshot.style.get('caps_frequency', 0)}, "
                 f"links={snapshot.style.get('link_frequency', 0)}"
             ),
+            f"Memory entities:         {snapshot.memory.get('knowledge_base_growth', {}).get('entities', 0)}",
+            f"Memory facts:            {snapshot.memory.get('knowledge_base_growth', {}).get('facts', 0)}",
+            f"Memory relations:        {snapshot.memory.get('relations', 0)}",
+            f"Memory duplicates:       {snapshot.memory.get('duplicates', 0)}",
             "Рекомендации:",
         ]
         if snapshot.recommendations:

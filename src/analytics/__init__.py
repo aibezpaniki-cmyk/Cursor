@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from analytics.publication_history import PublicationHistory
 from analytics.recommendations import Recommendations
@@ -13,6 +13,9 @@ from analytics.statistics import AnalyticsSnapshot, Statistics
 from analytics.style_analyzer import StyleAnalyzer
 from analytics.topic_detector import TopicDetector
 from logger import get_logger
+
+if TYPE_CHECKING:
+    from memory.memory_manager import MemoryManager
 
 
 class AnalyticsService:
@@ -22,10 +25,12 @@ class AnalyticsService:
         self,
         db_path: str | Path,
         report_path: str | Path,
+        memory_db_path: str | Path | None = None,
     ) -> None:
         self.logger = get_logger()
         self.history = PublicationHistory(db_path)
         self.report_path = Path(report_path)
+        self.memory_db_path = Path(memory_db_path) if memory_db_path else None
         self.topic_detector = TopicDetector()
         self.style_analyzer = StyleAnalyzer()
         self.statistics = Statistics(
@@ -34,10 +39,25 @@ class AnalyticsService:
             style_analyzer=self.style_analyzer,
         )
         self.recommendations = Recommendations()
+        self.memory_manager: MemoryManager | None = None
+
+    def attach_memory(self, memory_manager: MemoryManager) -> None:
+        """Attach an initialized MemoryManager for Memory analytics section."""
+        self.memory_manager = memory_manager
+        self.statistics.memory_manager = memory_manager
 
     def initialize(self) -> bool:
         """Initialize persistence used by analytics."""
         ok = self.history.initialize()
+        if self.memory_manager is None and self.memory_db_path is not None:
+            try:
+                from memory import MemoryManager
+
+                manager = MemoryManager(db_path=self.memory_db_path)
+                if manager.initialize():
+                    self.attach_memory(manager)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning("Analytics: memory attach skipped (%s)", exc)
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
         if not self.report_path.exists():
             self._write_report(
@@ -51,6 +71,7 @@ class AnalyticsService:
                     "provider_usage": {},
                     "topics": {},
                     "style": {},
+                    "memory": {},
                     "recommendations": [],
                     "run_stats": {},
                 }
