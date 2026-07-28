@@ -14,6 +14,7 @@ from publishers.base_publisher import (
 from publishers.dzen_publisher import DzenPublisher
 from publishers.queue import PublicationQueue
 from publishers.retry_manager import RetryManager
+from publishers.social.social_media_manager import SOCIAL_PLATFORMS, SocialMediaManager
 from publishers.telegram_publisher import TelegramPlatformPublisher
 from publishers.vk_publisher import VKPublisher
 from publishers.webhook_publisher import WebhookPublisher
@@ -26,6 +27,7 @@ class PublisherManager:
     Receive ready content and publish to all enabled platforms.
 
     Uses ``queue.db`` states: pending → processing → published|retry|failed.
+    Social networks are adapted through ``SocialMediaManager``.
     """
 
     def __init__(
@@ -52,16 +54,26 @@ class PublisherManager:
         )
         self.max_attempts = max(1, int(max_attempts))
         self.last_results: list[PublicationResult] = []
+        self.publishers_config = dict(publishers_config or {})
+        self.social_manager = SocialMediaManager(config=self.publishers_config)
 
         if publishers is not None:
             self.publishers: list[BasePublisher] = list(publishers)
         else:
-            self.publishers = self._build_publishers(
-                publishers_config or {},
+            classic = self._build_publishers(
+                self.publishers_config,
                 bot_token=bot_token,
                 channel_id=channel_id,
                 telegram_client=telegram_client,
             )
+            # Avoid duplicate platform names if social already included.
+            classic_names = {item.name for item in classic}
+            social = [
+                item
+                for item in self.social_manager.publishers
+                if item.name not in classic_names
+            ]
+            self.publishers = classic + social
 
         for publisher in self.publishers:
             self.logger.info(
@@ -229,6 +241,28 @@ class PublisherManager:
                 tags=list(payload_data.get("tags") or []),
                 metadata=dict(payload_data.get("metadata") or {}),
             )
+            # Social platforms: adapt format/text/hashtags/images before API call.
+            if claimed.platform in SOCIAL_PLATFORMS:
+                post = self.social_manager.adapt(payload, claimed.platform)
+                payload = PublishPayload(
+                    title=payload.title,
+                    text=post.body_with_hashtags,
+                    url=payload.url,
+                    source=payload.source,
+                    summary=payload.summary,
+                    image=post.images[0] if post.images else payload.image,
+                    tags=list(payload.tags),
+                    metadata={
+                        **dict(payload.metadata),
+                        "social_post": post.to_dict(),
+                        "images": post.images,
+                        "hashtags": post.hashtags,
+                        "alt_text": post.alt_text,
+                        "instagram_format": post.format
+                        if claimed.platform == "instagram"
+                        else payload.metadata.get("instagram_format", ""),
+                    },
+                )
             try:
                 result = publisher.publish(payload)
             except Exception as exc:  # noqa: BLE001
@@ -270,7 +304,9 @@ class PublisherManager:
         return results
 
     def platform_stats(self) -> dict[str, Any]:
-        return self.queue.platform_stats()
+        stats = self.queue.platform_stats()
+        stats["social"] = self.social_manager.social_stats(stats)
+        return stats
 
     def any_published(self, results: list[PublicationResult] | None = None) -> bool:
         items = results if results is not None else self.last_results

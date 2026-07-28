@@ -201,6 +201,16 @@ class Statistics:
             avg_duration[name] = float(values.get("avg_duration", 0.0) or 0.0)
         section["success_rate"] = success_rate
         section["avg_duration"] = avg_duration
+        social = dict(stats.get("social") or {})
+        if not social:
+            # Derive social slice even if older queue stats lack the key.
+            try:
+                from publishers.social.social_media_manager import SocialMediaManager
+
+                social = SocialMediaManager().social_stats(stats)
+            except Exception:  # noqa: BLE001
+                social = {}
+        section["social"] = social
         return section
 
     @staticmethod
@@ -240,6 +250,7 @@ class Statistics:
             f"Platforms:               {snapshot.platforms.get('success_rate', {})}",
             f"Platform errors:         {snapshot.platforms.get('errors', 0)}",
             f"Platform retries:        {snapshot.platforms.get('retries', 0)}",
+            f"Social networks:         {list((snapshot.platforms.get('social') or {}).keys())}",
             "Рекомендации:",
         ]
         if snapshot.recommendations:

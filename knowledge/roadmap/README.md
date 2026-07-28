@@ -12,6 +12,7 @@
 - Multi Parser Layer (`src/parsers/`)
 - Long-Term Memory + Knowledge Graph (`src/memory/`)
 - Multi-Platform Publishing (`src/publishers/`)
+- Social Media Publishing (`src/publishers/social/`)
 
 ## Далее
 

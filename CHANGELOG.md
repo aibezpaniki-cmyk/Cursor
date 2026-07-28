@@ -73,6 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adapters: Telegram (existing), WordPress, Dzen stub, VK, Webhook
 - Analytics section `platforms`; README / knowledge publisher docs
 - Config: `PUBLISHERS`, `publish_max_attempts`, `publish_retry_base_delay`
+- Social Media Publishing under `src/publishers/social/`
+- `SocialMediaManager` (format / length / hashtags / images / API routing)
+- Adapters: Instagram, Facebook, Threads, X/Twitter, LinkedIn, YouTube Community
+- Analytics section `platforms.social`
+- Instagram: Single Image, Carousel, Caption, Alt Text, Hashtags, Reels interface
 
 ## [0.1.0] - TBD
 

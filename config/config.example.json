@@ -86,6 +86,42 @@
       "enabled": false,
       "url": "https://hooks.example.com/telegram-ai-publisher",
       "timeout": 30
+    },
+    "instagram": {
+      "enabled": false,
+      "access_token": "YOUR_IG_ACCESS_TOKEN",
+      "ig_user_id": "YOUR_IG_USER_ID",
+      "timeout": 30
+    },
+    "facebook": {
+      "enabled": false,
+      "access_token": "YOUR_FB_PAGE_TOKEN",
+      "page_id": "YOUR_PAGE_ID",
+      "timeout": 30
+    },
+    "threads": {
+      "enabled": false,
+      "access_token": "YOUR_THREADS_TOKEN",
+      "threads_user_id": "YOUR_THREADS_USER_ID",
+      "timeout": 30
+    },
+    "twitter": {
+      "enabled": false,
+      "access_token": "YOUR_TWITTER_BEARER_OR_USER_TOKEN",
+      "timeout": 30
+    },
+    "linkedin": {
+      "enabled": false,
+      "access_token": "YOUR_LINKEDIN_TOKEN",
+      "author_urn": "urn:li:person:XXXX",
+      "timeout": 30
+    },
+    "youtube_community": {
+      "enabled": false,
+      "access_token": "YOUR_YOUTUBE_TOKEN",
+      "channel_id": "YOUR_CHANNEL_ID",
+      "endpoint": "",
+      "timeout": 30
     }
   }
 }

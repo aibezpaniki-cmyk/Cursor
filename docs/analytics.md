@@ -24,3 +24,12 @@ python src/main.py --stats
 ```
 
 Knowledge: [../knowledge/analytics/README.md](../knowledge/analytics/README.md)
+
+## Platforms / Social
+
+Раздел `platforms` в `analytics/report.json` включает:
+
+- `success_rate` / `avg_duration` по всем платформам очереди
+- `social` — срез по Instagram, Facebook, Threads, Twitter, LinkedIn, YouTube Community
+  (`published`, `failed`, `pending`, `retry`, `processing`, `avg_duration`, `success_rate`)
+

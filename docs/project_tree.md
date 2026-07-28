@@ -18,6 +18,7 @@ telegram-ai-publisher/
 │   ├── parsers/               # Multi Parser Layer
 │   ├── memory/                # Long-Term Memory / Knowledge Graph
 │   ├── publishers/            # Multi-Platform Publishing
+│   │   └── social/            # Social Media Publishing
 │   ├── pipeline/
 │   ├── providers/
 │   ├── quality/

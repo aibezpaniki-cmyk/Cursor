@@ -200,28 +200,43 @@ flowchart TD
 
 ```text
 Telegram · WordPress · Dzen · VK · Webhook
++ Social: Instagram · Facebook · Threads · X · LinkedIn · YouTube Community
 ```
 
 ```mermaid
 flowchart TD
   Pub[Ready Publication] --> PM[PublisherManager]
+  PM --> SM[SocialMediaManager]
   PM --> Q[(queue.db)]
   Q --> TG[Telegram]
   Q --> WP[WordPress]
   Q --> DZ[Dzen]
   Q --> VK[VK]
   Q --> WH[Webhook]
+  SM --> IG[Instagram]
+  SM --> FB[Facebook]
+  SM --> TH[Threads]
+  SM --> X[X Twitter]
+  SM --> LI[LinkedIn]
+  SM --> YT[YouTube Community]
   TG --> R[PublicationResult]
   WP --> R
   DZ --> R
   VK --> R
   WH --> R
+  IG --> R
+  FB --> R
+  TH --> R
+  X --> R
+  LI --> R
+  YT --> R
 ```
 
 - Очередь: `data/queue.db` (`pending` / `processing` / `published` / `failed` / `retry`)
 - `RetryManager` — экспоненциальные повторы
 - Telegram использует существующий `TelegramPublisher` через адаптер
-- Analytics: раздел `platforms`
+- `SocialMediaManager` адаптирует формат, длину, хэштеги и изображения под каждую соцсеть
+- Analytics: разделы `platforms` и `platforms.social`
 
 Документы: [docs/publishers.md](docs/publishers.md), [knowledge/publishers/README.md](knowledge/publishers/README.md)
 
@@ -234,7 +249,7 @@ flowchart TD
 - AI rewrite с fallback провайдеров
 - File-based prompts
 - Quality Control + duplicate detection
-- Multi-platform publishing (Telegram / WordPress / Dzen / VK / Webhook)
+- Multi-platform publishing (Telegram / WordPress / Dzen / VK / Webhook + social networks)
 - Telegram Bot API publishing (`requests`)
 - AI Memory + recommendations
 - Multi-Agent System (`AgentManager`)
@@ -259,6 +274,7 @@ flowchart TD
 - Multi Parser Layer (`src/parsers/`)
 - Long-Term Memory + Knowledge Graph (`src/memory/`)
 - Multi-Platform Publishing (`src/publishers/`)
+- Social Media Publishing (`src/publishers/social/`, `SocialMediaManager`)
 
 ### Далее
 
@@ -279,6 +295,7 @@ flowchart TD
 - `src/parsers/` — multi-parser слой
 - `src/memory/` — long-term memory / knowledge graph
 - `src/publishers/` — multi-platform publishing
+- `src/publishers/social/` — Instagram / Facebook / Threads / X / LinkedIn / YouTube Community
 - `knowledge/` — база знаний
 - `docs/` — гайды и ADR
 - `prompts/` — шаблоны промптов

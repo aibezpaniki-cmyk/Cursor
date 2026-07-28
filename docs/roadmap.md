@@ -14,6 +14,7 @@
 - Multi Parser Layer
 - Long-Term Memory / Knowledge Graph
 - Multi-Platform Publishing
+- Social Media Publishing (`src/publishers/social/`)
 
 ## Next
 
