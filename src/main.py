@@ -20,6 +20,9 @@ from telegram import TelegramPublisher
 
 def format_telegram_message(publication: Publication) -> str:
     """Build the channel message for one publication."""
+    text = (publication.text or "").strip()
+    if text:
+        return f"📰 {publication.title}\n\n{text}\n\n{publication.url}"
     return f"📰 {publication.title}\n\n{publication.url}"
 
 
@@ -118,7 +121,7 @@ def main() -> int:
         bot_token=config.bot_token,
         channel_id=config.channel_id,
     )
-    processor = Processor(provider_name=config.ai_provider)
+    processor = Processor(ai_providers=config.ai_providers)
 
     entries = reader.fetch()
     stats = process_entries(entries, database, publisher, processor, logger)

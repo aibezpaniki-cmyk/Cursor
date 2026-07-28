@@ -1,38 +1,43 @@
-"""Factory for resolving AI providers by configuration name."""
+"""Factory for resolving a single AI provider by name (manual selection)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from logger import get_logger
 from providers.base_provider import BaseProvider
+from providers.huggingface_provider import HuggingFaceProvider
+from providers.hydra_provider import HydraProvider
 from providers.mock_provider import MockProvider
+from providers.openrouter_provider import OpenRouterProvider
+from providers.settings import ProviderConfig
 
 
 class ProviderFactory:
     """
-    Build provider instances by name.
+    Build one provider instance by name.
 
-    Supported names:
-    - ``mock`` — implemented (no-op)
-    - ``huggingface`` — reserved, not implemented
-    - ``openrouter`` — reserved, not implemented
-    - ``gemini`` — reserved, not implemented
-
-    Default provider is ``mock``.
+    Prefer ``ProviderManager`` for automatic fallback. This factory remains
+    useful for targeted manual selection and tests.
     """
 
     DEFAULT_PROVIDER = "mock"
-    SUPPORTED_PROVIDERS = ("mock", "huggingface", "openrouter", "gemini")
+    SUPPORTED_PROVIDERS = (
+        "mock",
+        "openrouter",
+        "hydra",
+        "huggingface",
+        "gemini",
+    )
 
     @classmethod
-    def get_provider(cls, name: str | None = None) -> BaseProvider:
+    def get_provider(
+        cls,
+        name: str | None = None,
+        ai_providers: dict[str, Any] | None = None,
+    ) -> BaseProvider:
         """
         Return a provider instance for ``name``.
-
-        Parameters
-        ----------
-        name:
-            Provider key from config (``ai_provider``). Empty / ``None``
-            falls back to ``mock``.
 
         Raises
         ------
@@ -40,10 +45,13 @@ class ProviderFactory:
             If the name is unknown.
         NotImplementedError
             If the name is reserved but not implemented yet.
+        RuntimeError
+            If required settings for a real provider are missing.
         """
         logger = get_logger()
         raw = cls.DEFAULT_PROVIDER if name is None else str(name).strip()
         key = raw.lower() or cls.DEFAULT_PROVIDER
+        settings = ai_providers if isinstance(ai_providers, dict) else {}
 
         if key not in cls.SUPPORTED_PROVIDERS:
             supported = ", ".join(cls.SUPPORTED_PROVIDERS)
@@ -56,8 +64,23 @@ class ProviderFactory:
             logger.info("Using AI provider: mock")
             return MockProvider()
 
-        logger.error("AI provider is not implemented yet: %s", key)
-        raise NotImplementedError(
-            f"AI provider {key!r} is not implemented yet. "
-            f"Use {cls.DEFAULT_PROVIDER!r} for now."
-        )
+        if key == "gemini":
+            logger.error("AI provider is not implemented yet: gemini")
+            raise NotImplementedError(
+                "AI provider 'gemini' is not implemented yet."
+            )
+
+        config = ProviderConfig.from_dict(key, settings.get(key, {}))
+        if not config.is_ready():
+            raise RuntimeError(
+                f"AI provider {key!r} is not configured "
+                "(need enabled, api_key, base_url, model)."
+            )
+
+        builders = {
+            "openrouter": OpenRouterProvider,
+            "hydra": HydraProvider,
+            "huggingface": HuggingFaceProvider,
+        }
+        logger.info("Using AI provider: %s", key)
+        return builders[key](config)

@@ -1,0 +1,109 @@
+"""Automatic AI provider selection with fallback chain."""
+
+from __future__ import annotations
+
+from typing import Any, TYPE_CHECKING
+
+from logger import get_logger
+from providers.base_provider import BaseProvider
+from providers.huggingface_provider import HuggingFaceProvider
+from providers.hydra_provider import HydraProvider
+from providers.openrouter_provider import OpenRouterProvider
+from providers.settings import ProviderConfig
+
+if TYPE_CHECKING:
+    from processor import Publication
+
+
+class ProviderManager:
+    """
+    Try AI providers in order until one succeeds.
+
+    Fallback chain:
+    1. OpenRouter
+    2. Hydra
+    3. HuggingFace
+    4. Return the original ``Publication`` unchanged
+    """
+
+    CHAIN = ("openrouter", "hydra", "huggingface")
+
+    def __init__(self, ai_providers: dict[str, Any] | None = None) -> None:
+        self.logger = get_logger()
+        self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
+        self._providers = self._build_providers()
+
+    def _build_providers(self) -> list[tuple[str, BaseProvider]]:
+        providers: list[tuple[str, BaseProvider]] = []
+        builders = {
+            "openrouter": OpenRouterProvider,
+            "hydra": HydraProvider,
+            "huggingface": HuggingFaceProvider,
+        }
+
+        for name in self.CHAIN:
+            raw = self.ai_providers.get(name, {})
+            config = ProviderConfig.from_dict(name, raw if isinstance(raw, dict) else {})
+            if not config.is_ready():
+                self.logger.warning(
+                    "ProviderManager: skip %s (disabled or incomplete config)",
+                    name,
+                )
+                continue
+            providers.append((name, builders[name](config)))
+            self.logger.info("ProviderManager: registered provider %s", name)
+
+        if not providers:
+            self.logger.warning(
+                "ProviderManager: no AI providers configured; "
+                "publications will pass through unchanged"
+            )
+        return providers
+
+    def rewrite(self, publication: Publication) -> Publication:
+        """
+        Rewrite ``publication.text`` using the first available provider.
+
+        On total failure returns the original publication so the pipeline
+        can continue.
+        """
+        if publication is None:
+            self.logger.error("ProviderManager.rewrite failed: publication is None")
+            return publication
+
+        if not self._providers:
+            self.logger.info(
+                "ProviderManager: no providers available, keeping original text"
+            )
+            return publication
+
+        for name, provider in self._providers:
+            try:
+                self.logger.info("ProviderManager: trying provider %s", name)
+                result = provider.rewrite(publication)
+                if result is None:
+                    self.logger.error(
+                        "ProviderManager: %s returned None, trying next",
+                        name,
+                    )
+                    continue
+                if not str(getattr(result, "text", "") or "").strip():
+                    self.logger.error(
+                        "ProviderManager: %s returned empty text, trying next",
+                        name,
+                    )
+                    continue
+                self.logger.info("ProviderManager: success with provider %s", name)
+                return result
+            except Exception as exc:  # noqa: BLE001 — fall through to next provider
+                self.logger.error(
+                    "ProviderManager: provider %s failed: %s",
+                    name,
+                    exc,
+                )
+                continue
+
+        self.logger.warning(
+            "ProviderManager: all providers failed; returning original publication"
+        )
+        return publication

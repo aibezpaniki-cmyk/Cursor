@@ -35,7 +35,7 @@ Everything should remain **free to run** and easy to extend.
 - SQLite publication storage (`data/publisher.db`)
 - RSS / Atom feed reader (`feedparser`, multi-feed)
 - End-to-end pipeline: RSS → Processor → Telegram → Database
-- Pluggable AI provider architecture (`src/providers/`, default `mock`)
+- Pluggable AI providers with automatic fallback (`ProviderManager`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
@@ -121,11 +121,17 @@ telegram-ai-publisher/
 │   ├── database.py         # Persistence layer
 │   ├── rss.py              # RSS / feed ingestion
 │   ├── processor.py        # Content processing layer
-│   ├── providers/          # AI provider adapters
+│   ├── providers/          # AI provider adapters + ProviderManager
 │   │   ├── __init__.py
 │   │   ├── base_provider.py
 │   │   ├── mock_provider.py
-│   │   └── provider_factory.py
+│   │   ├── openrouter_provider.py
+│   │   ├── hydra_provider.py
+│   │   ├── huggingface_provider.py
+│   │   ├── provider_factory.py
+│   │   ├── provider_manager.py
+│   │   ├── prompt.py
+│   │   └── settings.py
 │   ├── telegram.py         # Telegram publisher adapter
 │   ├── rewrite.py          # Text rewriting
 │   ├── image.py            # Image preparation
@@ -196,10 +202,18 @@ cp config/config.example.json config/config.json
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
-  "ai_provider": "mock",
+  "ai_provider": "auto",
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
-  ]
+  ],
+  "AI_PROVIDERS": {
+    "openrouter": {
+      "enabled": true,
+      "api_key": "YOUR_OPENROUTER_API_KEY",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini"
+    }
+  }
 }
 ```
 
@@ -379,14 +393,15 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 (Telegram и будущие платформы).
 
 Сейчас процессор маппит `RSSEntry` → `Publication`, затем вызывает
-`provider.rewrite(publication)` через `ProviderFactory`.
-Реальный AI ещё не подключён: по умолчанию используется `MockProvider`
-(публикация возвращается без изменений).
+`ProviderManager.rewrite(publication)`. Конкретный AI-бэкенд Processor
+**не выбирает** — этим занимается менеджер с цепочкой fallback.
+
+AI меняет только `publication.text`. Остальные поля сохраняются.
 
 | Поле `Publication` | Сейчас                         |
 |--------------------|--------------------------------|
 | `title`            | `entry.title`                  |
-| `text`             | `entry.summary`                |
+| `text`             | `entry.summary` → AI rewrite   |
 | `url`              | `entry.url`                    |
 | `source`           | `entry.source`                 |
 | `published`        | `entry.published`              |
@@ -398,7 +413,7 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 
 Через этот же слой планируются:
 
-- **AI Rewrite** — адаптация текста под канал
+- **AI Rewrite** — адаптация текста под канал *(базовая реализация есть)*
 - **Summarizer** — краткое содержание
 - **Headline Generator** — генерация заголовков
 - **SEO** — ключевые слова и метаданные
@@ -409,26 +424,53 @@ Config → Logger → Database → RSSReader → Processor → TelegramPublisher
 
 ## AI Providers
 
-Каталог `src/providers/` — плагинный слой для любых AI-бэкендов.
+Каталог `src/providers/` — плагинный слой для AI-бэкендов.
 
-Цель архитектуры: **подключать новых провайдеров без переписывания
-`Processor` и `main.py`**. Достаточно реализовать адаптер и зарегистрировать
-его в фабрике.
+### ProviderManager
+
+`Processor` вызывает только:
+
+```python
+publication = provider_manager.rewrite(publication)
+```
+
+`ProviderManager` сам выбирает первый доступный провайдер.
+
+### Fallback
+
+Порядок попыток:
 
 ```text
-config.ai_provider ──► ProviderFactory.get_provider(name)
-                              │
-                              ▼
-                         BaseProvider
-                              │
-              ┌───────────────┼────────────────┐
-              ▼               ▼                ▼
-        MockProvider   HuggingFace*      OpenRouter* / Gemini*
-        (работает)     (зарезервировано)  (зарезервировано)
+OpenRouter
+    ↓ (ошибка / недоступен)
+Hydra
+    ↓ (ошибка / недоступен)
+HuggingFace
+    ↓ (все недоступны)
+исходный Publication (конвейер продолжается)
+```
 
-Processor:
-  Publication = map(RSSEntry)
-  Publication = provider.rewrite(Publication)
+Любая ошибка AI логируется. Публикация **не падает**: при полном отказе
+AI используется исходный текст из RSS.
+
+```text
+RSSEntry
+   │
+   ▼
+Processor  ──► Publication
+   │
+   ▼
+ProviderManager.rewrite()
+   │
+   ├─ OpenRouterProvider   (OpenAI-compatible)
+   ├─ HydraProvider        (OpenAI-compatible)
+   └─ HuggingFaceProvider  (Inference API / OpenAI-compatible)
+   │
+   ▼
+publication.text (только это поле меняется)
+   │
+   ▼
+Telegram / Database
 ```
 
 ### Файлы
@@ -436,27 +478,54 @@ Processor:
 | Файл | Назначение |
 |------|------------|
 | `base_provider.py` | абстрактный `BaseProvider.rewrite()` |
-| `mock_provider.py` | no-op провайдер (по умолчанию) |
-| `provider_factory.py` | `ProviderFactory.get_provider(name)` |
-| `__init__.py` | публичный API пакета |
+| `openrouter_provider.py` | OpenRouter |
+| `hydra_provider.py` | Hydra AI |
+| `huggingface_provider.py` | HuggingFace Inference API |
+| `provider_manager.py` | автовыбор + fallback |
+| `provider_factory.py` | ручной выбор одного провайдера |
+| `mock_provider.py` | no-op (для тестов) |
+| `prompt.py` | общий prompt для rewrite |
+| `settings.py` | `ProviderConfig` + OpenAI-compatible helper |
 
 ### Конфиг
 
-```json
-"ai_provider": "mock"
+Скопируйте пример и заполните ключи локально (файл не коммитится):
+
+```bash
+cp config/config.example.json config/config.json
 ```
 
-Поддерживаемые имена:
+Фрагмент `AI_PROVIDERS`:
 
-| Значение | Статус |
-|----------|--------|
-| `mock` | реализован (без внешнего API) |
-| `huggingface` | зарезервирован → `NotImplementedError` |
-| `openrouter` | зарезервирован → `NotImplementedError` |
-| `gemini` | зарезервирован → `NotImplementedError` |
+```json
+"ai_provider": "auto",
+"AI_PROVIDERS": {
+  "openrouter": {
+    "enabled": true,
+    "api_key": "YOUR_OPENROUTER_API_KEY",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openai/gpt-4o-mini",
+    "timeout": 60
+  },
+  "hydra": {
+    "enabled": true,
+    "api_key": "YOUR_HYDRA_API_KEY",
+    "base_url": "https://api.hydraai.ru/v1",
+    "model": "gpt-4o-mini",
+    "timeout": 60
+  },
+  "huggingface": {
+    "enabled": true,
+    "api_key": "YOUR_HUGGINGFACE_TOKEN",
+    "base_url": "https://api-inference.huggingface.co/models",
+    "model": "mistralai/Mistral-7B-Instruct-v0.3",
+    "timeout": 90
+  }
+}
+```
 
-Реальные HTTP-вызовы к OpenAI / HuggingFace / Gemini на этом этапе
-**не реализованы**.
+Промпт для AI: переписать текст как новость для Telegram (факты сохранить,
+без выдумок, читаемо, без воды, ≤120 слов, нейтральный стиль).
 
 ---
 
@@ -477,6 +546,7 @@ Processor:
 - [x] End-to-end publish pipeline (RSS → DB → Telegram)
 - [x] Processor content layer (`Publication`)
 - [x] AI provider architecture (`providers/`, `mock`)
+- [x] Real AI providers + ProviderManager fallback
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher

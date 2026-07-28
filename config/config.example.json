@@ -3,8 +3,31 @@
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
-  "ai_provider": "mock",
+  "ai_provider": "auto",
   "RSS_FEEDS": [
     "https://example.com/rss.xml"
-  ]
+  ],
+  "AI_PROVIDERS": {
+    "openrouter": {
+      "enabled": true,
+      "api_key": "YOUR_OPENROUTER_API_KEY",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini",
+      "timeout": 60
+    },
+    "hydra": {
+      "enabled": true,
+      "api_key": "YOUR_HYDRA_API_KEY",
+      "base_url": "https://api.hydraai.ru/v1",
+      "model": "gpt-4o-mini",
+      "timeout": 60
+    },
+    "huggingface": {
+      "enabled": true,
+      "api_key": "YOUR_HUGGINGFACE_TOKEN",
+      "base_url": "https://api-inference.huggingface.co/models",
+      "model": "mistralai/Mistral-7B-Instruct-v0.3",
+      "timeout": 90
+    }
+  }
 }

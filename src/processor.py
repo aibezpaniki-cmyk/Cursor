@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from logger import get_logger
-from providers.provider_factory import ProviderFactory
+from providers.provider_manager import ProviderManager
 from rss import RSSEntry
 
 
@@ -33,15 +33,13 @@ class Processor:
     """
     Universal content processing entry point.
 
-    Maps ``RSSEntry`` → ``Publication``, then runs the configured AI
-    provider via ``ProviderFactory``. Swapping providers does not require
-    changes to ``main.py`` beyond the config value ``ai_provider``.
+    Maps ``RSSEntry`` → ``Publication``, then asks ``ProviderManager``
+    to rewrite text. Processor does not choose a concrete AI backend.
     """
 
-    def __init__(self, provider_name: str = "mock") -> None:
+    def __init__(self, ai_providers: dict[str, Any] | None = None) -> None:
         self.logger = get_logger()
-        self.provider_name = (provider_name or "mock").strip() or "mock"
-        self.provider = ProviderFactory.get_provider(self.provider_name)
+        self.manager = ProviderManager(ai_providers)
 
     def process(self, entry: RSSEntry) -> Publication | None:
         """
@@ -74,7 +72,7 @@ class Processor:
                 )
                 return None
 
-            publication = self.provider.rewrite(publication)
+            publication = self.manager.rewrite(publication)
 
             self.logger.debug(
                 "Processed RSS entry into Publication: %s",

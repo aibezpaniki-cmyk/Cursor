@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI provider architecture under `src/providers/` (`BaseProvider`, `MockProvider`, `ProviderFactory`)
 - Config key `ai_provider` (default `mock`)
 - README section: AI Providers
+- Real AI providers: OpenRouter, Hydra, HuggingFace
+- `ProviderManager` automatic fallback chain
+- Multi-provider settings in `config/config.example.json` (`AI_PROVIDERS`)
+- README sections: ProviderManager and Fallback
 
 ## [0.1.0] - TBD
 

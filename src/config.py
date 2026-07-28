@@ -18,7 +18,15 @@ class Config:
     DEFAULTS = {
         "TIMEZONE": "UTC",
         "LOG_LEVEL": "INFO",
-        "ai_provider": "mock",
+        "ai_provider": "auto",
+    }
+    ALLOWED_AI_MODES = {
+        "auto",
+        "mock",
+        "openrouter",
+        "hydra",
+        "huggingface",
+        "gemini",
     }
 
     def __init__(self, path: str | Path) -> None:
@@ -40,6 +48,9 @@ class Config:
         self.ai_provider: str = str(
             self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
         ).strip().lower() or self.DEFAULTS["ai_provider"]
+        self.ai_providers: dict[str, Any] = self._parse_ai_providers(
+            self._data.get("AI_PROVIDERS", {})
+        )
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -113,12 +124,19 @@ class Config:
         ai_provider = str(
             self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
         ).strip().lower() or self.DEFAULTS["ai_provider"]
-        allowed_providers = {"mock", "huggingface", "openrouter", "gemini"}
-        if ai_provider not in allowed_providers:
-            allowed = ", ".join(sorted(allowed_providers))
+        if ai_provider not in self.ALLOWED_AI_MODES:
+            allowed = ", ".join(sorted(self.ALLOWED_AI_MODES))
             raise ConfigError(
                 f"Invalid ai_provider: {ai_provider!r}\n"
                 f"Allowed values: {allowed}"
+            )
+
+        if "AI_PROVIDERS" in self._data and not isinstance(
+            self._data["AI_PROVIDERS"], dict
+        ):
+            raise ConfigError(
+                "AI_PROVIDERS must be a JSON object of provider settings.\n"
+                f"File: {self.path}"
             )
 
     @staticmethod
@@ -134,15 +152,40 @@ class Config:
                 feeds.append(url)
         return feeds
 
+    @staticmethod
+    def _parse_ai_providers(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            return {}
+        parsed: dict[str, Any] = {}
+        for name, settings in raw.items():
+            key = str(name).strip().lower()
+            if not key:
+                continue
+            if isinstance(settings, dict):
+                parsed[key] = dict(settings)
+            else:
+                parsed[key] = {}
+        return parsed
+
     def as_dict(self) -> dict[str, Any]:
-        """Return a safe copy of settings (token masked)."""
+        """Return a safe copy of settings (secrets masked)."""
         token = self.bot_token
         masked = f"{token[:6]}…{token[-4:]}" if len(token) > 12 else "***"
+        providers: dict[str, Any] = {}
+        for name, settings in self.ai_providers.items():
+            safe = dict(settings)
+            api_key = str(safe.get("api_key", "") or "")
+            if api_key:
+                safe["api_key"] = (
+                    f"{api_key[:4]}…{api_key[-4:]}" if len(api_key) > 8 else "***"
+                )
+            providers[name] = safe
         return {
             "BOT_TOKEN": masked,
             "CHANNEL_ID": self.channel_id,
             "TIMEZONE": self.timezone,
             "LOG_LEVEL": self.log_level,
             "ai_provider": self.ai_provider,
+            "AI_PROVIDERS": providers,
             "RSS_FEEDS": list(self.rss_feeds),
         }
