@@ -34,7 +34,7 @@ Everything should remain **free to run** and easy to extend.
 - Unified logging (console + `logs/app.log`)
 - SQLite publication storage (`data/publisher.db`)
 - RSS / Atom feed reader (`feedparser`, multi-feed)
-- End-to-end pipeline: RSS → dedup → Telegram → Database
+- End-to-end pipeline: RSS → Processor → Telegram → Database
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
@@ -119,6 +119,7 @@ telegram-ai-publisher/
 │   ├── logger.py           # Logging setup
 │   ├── database.py         # Persistence layer
 │   ├── rss.py              # RSS / feed ingestion
+│   ├── processor.py        # Content processing layer
 │   ├── telegram.py         # Telegram publisher adapter
 │   ├── rewrite.py          # Text rewriting
 │   ├── image.py            # Image preparation
@@ -305,24 +306,25 @@ data/publisher.db
 
 ## Первый полный цикл работы
 
-`main.py` связывает три готовых модуля без изменения их внутренней логики:
+`main.py` связывает готовые модули без изменения их внутренней логики:
 
 ```text
-Config → Logger → Database → RSSReader → TelegramPublisher
-                         │
-                         ▼
-              для каждой RSS-записи
-                         │
-         ┌───────────────┴───────────────┐
-         │ url уже в БД?                 │
-         ▼                               ▼
-   пропуск + лог              отправить в Telegram
-   «Пропущено                    │
-    (уже опубликовано)»   ┌──────┴──────┐
-                          ▼             ▼
-                       success       failed
-                       сохранить     сохранить
-                       в Database    в Database
+Config → Logger → Database → RSSReader → Processor → TelegramPublisher
+                                      │
+                                      ▼
+                           RSSEntry → Publication
+                                      │
+                    ┌─────────────────┴─────────────────┐
+                    │ url уже в БД?                     │
+                    ▼                                   ▼
+              пропуск + лог                    отправить Publication
+              «Пропущено                       в Telegram
+               (уже опубликовано)»                  │
+                                             ┌──────┴──────┐
+                                             ▼             ▼
+                                          success       failed
+                                          сохранить     сохранить
+                                          в Database    в Database
 ```
 
 ### Шаги
@@ -331,16 +333,17 @@ Config → Logger → Database → RSSReader → TelegramPublisher
 2. Инициализировать логгер
 3. Инициализировать `Database` (`data/publisher.db`)
 4. Инициализировать `RSSReader` из `RSS_FEEDS`
-5. Инициализировать `TelegramPublisher`
+5. Инициализировать `TelegramPublisher` и `Processor`
 6. Получить список записей через `RSSReader.fetch()`
 7. Для каждой записи:
    - если `Database.is_published(url)` — пропустить
-   - иначе отправить в Telegram сообщение:
+   - иначе `Processor.process(entry)` → `Publication`
+   - отправить в Telegram сообщение:
 
 ```text
-📰 {title}
+📰 {publication.title}
 
-{url}
+{publication.url}
 ```
 
    - при успехе — `add_publication(..., status="success")`
@@ -360,6 +363,41 @@ Config → Logger → Database → RSSReader → TelegramPublisher
 
 ---
 
+## Processor
+
+`src/processor.py` — **единая точка обработки контента**.
+
+Все источники (сейчас RSS, позже другие) проходят через `Processor` и
+превращаются в общий объект `Publication`, который уже уходит в паблишеры
+(Telegram и будущие платформы).
+
+Сейчас процессор **ничего не переписывает**: он только маппит `RSSEntry`
+в `Publication`.
+
+| Поле `Publication` | Сейчас                         |
+|--------------------|--------------------------------|
+| `title`            | `entry.title`                  |
+| `text`             | `entry.summary`                |
+| `url`              | `entry.url`                    |
+| `source`           | `entry.source`                 |
+| `published`        | `entry.published`              |
+| `tags`             | `[]`                           |
+| `image`            | `None`                         |
+| `metadata`         | `{}`                           |
+
+### Будущие возможности
+
+Через этот же слой планируются:
+
+- **AI Rewrite** — адаптация текста под канал
+- **Summarizer** — краткое содержание
+- **Headline Generator** — генерация заголовков
+- **SEO** — ключевые слова и метаданные
+- **Image Generator** — подбор / генерация обложек
+- **Translation** — перевод на другие языки
+
+---
+
 ## Roadmap
 
 ### Phase 0 — Foundation
@@ -375,6 +413,7 @@ Config → Logger → Database → RSSReader → TelegramPublisher
 - [x] Database / storage model
 - [x] RSS ingestion
 - [x] End-to-end publish pipeline (RSS → DB → Telegram)
+- [x] Processor content layer (`Publication`)
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher

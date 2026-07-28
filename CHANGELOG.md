@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README section: RSS setup and supported formats
 - End-to-end publish pipeline in `src/main.py` (RSS → dedup → Telegram → DB)
 - README section: first full publish cycle
+- Content `Processor` layer (`src/processor.py`) mapping RSSEntry → Publication
+- README section: Processor and future processing capabilities
 
 ## [0.1.0] - TBD
 

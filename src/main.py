@@ -1,4 +1,4 @@
-"""Application entry point — RSS → Database → Telegram pipeline."""
+"""Application entry point — RSS → Processor → Database → Telegram pipeline."""
 
 from __future__ import annotations
 
@@ -13,23 +13,25 @@ if str(SRC) not in sys.path:
 from config import Config, ConfigError
 from database import Database
 from logger import setup_logger
+from processor import Processor, Publication
 from rss import RSSEntry, RSSReader
 from telegram import TelegramPublisher
 
 
-def format_telegram_message(entry: RSSEntry) -> str:
-    """Build the channel message for one RSS entry."""
-    return f"📰 {entry.title}\n\n{entry.url}"
+def format_telegram_message(publication: Publication) -> str:
+    """Build the channel message for one publication."""
+    return f"📰 {publication.title}\n\n{publication.url}"
 
 
 def process_entries(
     entries: list[RSSEntry],
     database: Database,
     publisher: TelegramPublisher,
+    processor: Processor,
     logger,
 ) -> dict[str, int]:
     """
-    Publish new RSS entries to Telegram and persist results.
+    Process RSS entries, publish new ones to Telegram, and persist results.
 
     Returns counters: total, new, published, skipped, errors.
     """
@@ -47,36 +49,42 @@ def process_entries(
             stats["skipped"] += 1
             continue
 
+        publication = processor.process(entry)
+        if publication is None:
+            stats["errors"] += 1
+            logger.error("Processor returned no publication for: %s", entry.url)
+            continue
+
         stats["new"] += 1
-        message = format_telegram_message(entry)
+        message = format_telegram_message(publication)
 
         if publisher.send_message(message):
             saved = database.add_publication(
-                source=entry.source,
-                title=entry.title,
-                url=entry.url,
+                source=publication.source,
+                title=publication.title,
+                url=publication.url,
                 status="success",
-                notes=entry.published,
+                notes=publication.published,
             )
             if saved:
                 stats["published"] += 1
-                logger.info("Published: %s", entry.url)
+                logger.info("Published: %s", publication.url)
             else:
                 stats["errors"] += 1
                 logger.error(
                     "Sent to Telegram but failed to save publication: %s",
-                    entry.url,
+                    publication.url,
                 )
         else:
             database.add_publication(
-                source=entry.source,
-                title=entry.title,
-                url=entry.url,
+                source=publication.source,
+                title=publication.title,
+                url=publication.url,
                 status="failed",
                 notes="telegram send_message failed",
             )
             stats["errors"] += 1
-            logger.error("Publish failed: %s", entry.url)
+            logger.error("Publish failed: %s", publication.url)
 
     return stats
 
@@ -110,9 +118,10 @@ def main() -> int:
         bot_token=config.bot_token,
         channel_id=config.channel_id,
     )
+    processor = Processor()
 
     entries = reader.fetch()
-    stats = process_entries(entries, database, publisher, logger)
+    stats = process_entries(entries, database, publisher, processor, logger)
 
     logger.info("---------- Итог ----------")
     logger.info("Всего RSS: %s", stats["total"])
