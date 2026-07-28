@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Minimal dependency list (`requirements.txt`)
 - MIT license
 - `.gitignore` for Python and runtime artifacts
+- `Config` loader with JSON validation (`src/config.py`)
+- Shared logger writing to console and `logs/app.log` (`src/logger.py`)
+- Working `TelegramPublisher` via official Bot API + `requests` (`src/telegram.py`)
+- Entry point with healthcheck and test post (`src/main.py`)
+- Example config: `config/config.example.json`
+- README section: Telegram Bot setup and run instructions
 
 ## [0.1.0] - TBD
 

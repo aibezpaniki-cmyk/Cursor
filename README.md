@@ -7,8 +7,8 @@ cost-free pipeline for collecting, preparing, and publishing content.
 The first target platform is **Telegram**. The architecture is designed so that
 additional publishers can be added later without rewriting the core.
 
-> Status: **foundation stage** — project layout and documentation only.
-> Business logic is intentionally not implemented yet.
+> Status: **Telegram publisher ready** — config, logging, and Bot API publishing work.
+> RSS, AI rewrite, and image generation are not implemented yet.
 
 ---
 
@@ -28,23 +28,30 @@ Everything should remain **free to run** and easy to extend.
 
 ## Features
 
-### Planned for Telegram (first platform)
+### Available now (Telegram)
+
+- JSON configuration with required-field validation
+- Unified logging (console + `logs/app.log`)
+- Publish text messages via official Telegram Bot API
+- Publish photos from a local file or public URL
+- Publisher healthcheck (`getMe` + channel access)
+
+### Planned next
 
 - RSS / feed ingestion
 - Deduplication and local storage
 - AI-assisted text rewriting (via free/local providers where possible)
 - Image preparation for posts
-- Scheduled publishing to Telegram channels
-- Structured logging and configuration
+- Scheduled publishing
 
 ### Planned multi-platform support
 
-| Platform   | Status        |
-|------------|---------------|
-| Telegram   | In progress   |
-| Дзен       | Planned       |
-| VK         | Planned       |
-| WordPress  | Planned      |
+| Platform   | Status      |
+|------------|-------------|
+| Telegram   | Available   |
+| Дзен       | Planned     |
+| VK         | Planned     |
+| WordPress  | Planned    |
 
 ---
 
@@ -99,6 +106,7 @@ telegram-ai-publisher/
 ├── requirements.txt
 ├── .gitignore
 ├── config/                 # Configuration files
+│   └── config.example.json # Example settings (copy to config.json)
 ├── data/                   # Runtime / persistent data
 ├── logs/                   # Application logs
 ├── images/                 # Generated or prepared images
@@ -122,7 +130,7 @@ telegram-ai-publisher/
 ## Requirements
 
 - Python 3.11+ (recommended)
-- See `requirements.txt` (kept minimal at this stage)
+- Dependencies: see `requirements.txt` (`requests` only)
 
 ---
 
@@ -138,13 +146,77 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Configuration and runtime usage will be documented once the core modules are implemented.
+---
+
+## Настройка Telegram Bot
+
+### 1. Получить `BOT_TOKEN`
+
+1. Откройте Telegram и найдите [@BotFather](https://t.me/BotFather)
+2. Отправьте `/newbot` и следуйте инструкциям
+3. Скопируйте выданный токен вида `123456789:AA...`
+
+### 2. Узнать `CHANNEL_ID`
+
+Вариант A — публичный канал:
+
+1. Создайте канал и задайте username (например `@my_channel`)
+2. Используйте `@my_channel` как `CHANNEL_ID`
+
+Вариант B — числовой id:
+
+1. Добавьте бота в канал как **администратора** (право публиковать сообщения)
+2. Опубликуйте любой пост в канале
+3. Откройте в браузере:
+   `https://api.telegram.org/bot<BOT_TOKEN>/getUpdates`
+4. Найдите `"chat":{"id":-100...}` — это и есть `CHANNEL_ID`
+
+> Бот **обязан** быть администратором канала, иначе публикация не сработает.
+
+### 3. Создать конфиг
+
+```bash
+cp config/config.example.json config/config.json
+```
+
+Отредактируйте `config/config.json`:
+
+```json
+{
+  "BOT_TOKEN": "123456789:AA...",
+  "CHANNEL_ID": "@your_channel_username",
+  "TIMEZONE": "Europe/Moscow",
+  "LOG_LEVEL": "INFO"
+}
+```
+
+Файл `config/config.json` не коммитится (секреты).
+
+### 4. Запустить проект
+
+```bash
+python src/main.py
+```
+
+При успешном запуске:
+
+1. Выполняется `healthcheck()` (токен + доступ к каналу)
+2. В канал уходит тестовое сообщение:
+
+```text
+🍽️
+Тест публикации.
+Если вы видите этот текст —
+Telegram Publisher работает.
+```
+
+Логи пишутся в консоль и в `logs/app.log`.
 
 ---
 
 ## Roadmap
 
-### Phase 0 — Foundation (current)
+### Phase 0 — Foundation
 
 - [x] Repository layout
 - [x] Documentation scaffold
@@ -153,16 +225,17 @@ Configuration and runtime usage will be documented once the core modules are imp
 
 ### Phase 1 — Core
 
-- [ ] Configuration and logging
+- [x] Configuration and logging
 - [ ] Database / storage model
 - [ ] RSS ingestion and deduplication
 - [ ] Basic scheduler loop
 
 ### Phase 2 — Telegram publisher
 
-- [ ] Telegram bot / channel publishing
-- [ ] Post formatting
-- [ ] Error handling and retries
+- [x] Telegram bot / channel publishing
+- [x] Error handling and logging
+- [ ] Post formatting helpers
+- [ ] Retries / rate-limit backoff
 
 ### Phase 3 — Content pipeline
 

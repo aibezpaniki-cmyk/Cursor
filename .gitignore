@@ -53,6 +53,7 @@ logs/*
 images/*
 !images/.gitkeep
 
-# Local config overrides
+# Local config overrides and secrets
+config/config.json
 config/local.*
 config/*.local.*
