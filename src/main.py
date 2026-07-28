@@ -11,6 +11,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from config import Config, ConfigError
+from database import Database
 from logger import setup_logger
 from telegram import TelegramPublisher
 
@@ -38,6 +39,14 @@ def main() -> int:
     )
     logger.info("Starting telegram-ai-publisher")
     logger.info("Config loaded: %s", config.as_dict())
+
+    database = Database(ROOT / "data" / "publisher.db")
+    if not database.initialize():
+        logger.error("Database initialization failed.")
+        return 1
+
+    total = database.count_publications()
+    logger.info("Publications in database: %s", total)
 
     publisher = TelegramPublisher(
         bot_token=config.bot_token,

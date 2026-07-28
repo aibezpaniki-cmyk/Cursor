@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Entry point with healthcheck and test post (`src/main.py`)
 - Example config: `config/config.example.json`
 - README section: Telegram Bot setup and run instructions
+- SQLite `Database` storage (`src/database.py`, `data/publisher.db`)
+- Auto-create `publications` table on first run
+- README section: database layout and file location
 
 ## [0.1.0] - TBD
 

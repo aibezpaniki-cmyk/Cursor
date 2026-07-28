@@ -32,6 +32,7 @@ Everything should remain **free to run** and easy to extend.
 
 - JSON configuration with required-field validation
 - Unified logging (console + `logs/app.log`)
+- SQLite publication storage (`data/publisher.db`)
 - Publish text messages via official Telegram Bot API
 - Publish photos from a local file or public URL
 - Publisher healthcheck (`getMe` + channel access)
@@ -108,6 +109,7 @@ telegram-ai-publisher/
 ├── config/                 # Configuration files
 │   └── config.example.json # Example settings (copy to config.json)
 ├── data/                   # Runtime / persistent data
+│   └── publisher.db        # SQLite DB (created at runtime)
 ├── logs/                   # Application logs
 ├── images/                 # Generated or prepared images
 ├── prompts/                # Prompt templates for rewrite / generation
@@ -214,6 +216,49 @@ Telegram Publisher работает.
 
 ---
 
+## База данных
+
+Хранилище публикаций реализовано на **SQLite** (стандартная библиотека Python).
+Сторонние ORM и драйверы не используются.
+
+### Где хранится файл
+
+База создаётся автоматически при первом запуске:
+
+```text
+data/publisher.db
+```
+
+Каталог `data/` тоже создаётся при необходимости. Файл базы не коммитится в git
+(см. `.gitignore`).
+
+### Структура таблицы `publications`
+
+| Поле           | Тип     | Описание                                      |
+|----------------|---------|-----------------------------------------------|
+| `id`           | INTEGER | Первичный ключ, `AUTOINCREMENT`               |
+| `source`       | TEXT    | Источник записи (например, rss / manual)      |
+| `title`        | TEXT    | Заголовок                                     |
+| `url`          | TEXT    | Уникальный URL публикации (`UNIQUE`)          |
+| `published_at` | TEXT    | Время записи в ISO-8601 (UTC)                 |
+| `status`       | TEXT    | Статус (например, `published`, `failed`)      |
+| `notes`        | TEXT    | Произвольные заметки                          |
+
+### API (`src/database.py`)
+
+Класс `Database`:
+
+- `initialize()` — создать файл БД и таблицу при отсутствии
+- `is_published(url)` — проверить, есть ли уже URL
+- `add_publication(source, title, url, status, notes="")` — добавить запись
+- `get_last_publications(limit=20)` — последние записи
+- `count_publications()` — общее число публикаций
+
+При запуске `python src/main.py` база инициализируется и в лог пишется
+текущее количество публикаций.
+
+---
+
 ## Roadmap
 
 ### Phase 0 — Foundation
@@ -226,7 +271,7 @@ Telegram Publisher работает.
 ### Phase 1 — Core
 
 - [x] Configuration and logging
-- [ ] Database / storage model
+- [x] Database / storage model
 - [ ] RSS ingestion and deduplication
 - [ ] Basic scheduler loop
 
