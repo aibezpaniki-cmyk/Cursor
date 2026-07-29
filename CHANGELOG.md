@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reconciler hardening: `reconcile_parts()` repairs stalled `waiting_part` after
+  crash between publish and activate; cascade-cancel on terminal prior parts;
+  ConnectTimeout/DNS → TransientError, ReadTimeout/mid-send abort →
+  SendUncertainError; remove ineffective `try_confirm_sent_message`;
+  `total_attempts` / `max_total_attempts` cap for `drain_retries`; progress in
+  `notes` not `last_error`; WAL+busy_timeout on all SQLite DBs; analytics
+  `stale_waiting_parts`
 - Phase 3 split safety: Telegram text is split **before** enqueue (one queue item
   per part with ordered `waiting_part` release + `reply_to_message_id`);
   `send_message` / captions no longer split internally; POST timeout raises

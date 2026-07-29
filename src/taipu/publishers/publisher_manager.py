@@ -60,6 +60,7 @@ class PublisherManager:
         queue_db_path: str | Path | None = None,
         max_attempts: int = 3,
         base_delay_seconds: float = 30.0,
+        max_total_attempts: int = 10,
         publishers: Iterable[BasePublisher] | None = None,
     ) -> None:
         self.logger = get_logger()
@@ -72,6 +73,7 @@ class PublisherManager:
             base_delay_seconds=base_delay_seconds,
         )
         self.max_attempts = max(1, int(max_attempts))
+        self.max_total_attempts = max(1, int(max_total_attempts))
         self.last_results: list[PublicationResult] = []
         self.publishers_config = dict(publishers_config or {})
         self.social_manager = SocialMediaManager(config=self.publishers_config)
@@ -101,7 +103,23 @@ class PublisherManager:
             )
 
     def initialize(self) -> bool:
-        return self.queue.initialize()
+        ok = self.queue.initialize()
+        if ok:
+            self.reconcile_parts()
+        return ok
+
+    def reconcile_parts(self) -> dict[str, int]:
+        """Repair stalled Telegram part chains (waiting_part after crash)."""
+        result = self.queue.reconcile_parts()
+        stale = int(result.get("stale_waiting_parts", 0) or 0)
+        if stale:
+            self.logger.warning(
+                "PublisherManager: stale_waiting_parts=%s (reconcile activated=%s cancelled=%s)",
+                stale,
+                result.get("activated", 0),
+                result.get("cancelled", 0),
+            )
+        return result
 
     @staticmethod
     def _build_publishers(
@@ -214,6 +232,7 @@ class PublisherManager:
             title=payload.title,
             payload=payload.to_dict(),
             max_attempts=self.max_attempts,
+            max_total_attempts=self.max_total_attempts,
         )
 
     def _enqueue_telegram_parts(self, payload: PublishPayload) -> None:
@@ -244,6 +263,7 @@ class PublisherManager:
                 title=payload.title,
                 payload=part_payload,
                 max_attempts=self.max_attempts,
+                max_total_attempts=self.max_total_attempts,
                 status=status,
                 part_index=index,
                 parts_total=parts_total,
@@ -255,6 +275,7 @@ class PublisherManager:
 
     def process_due(self, limit: int = 50) -> list[PublicationResult]:
         """Process pending/retry/unknown queue jobs (releases next Telegram parts)."""
+        self.reconcile_parts()
         by_name = {publisher.name: publisher for publisher in self.publishers}
         results: list[PublicationResult] = []
         processed = 0
@@ -337,21 +358,12 @@ class PublisherManager:
                 },
             )
 
-        # Before retrying an uncertain Telegram send, try to confirm delivery.
         if prior_status == "unknown" and claimed.platform == "telegram":
-            confirmed = self._confirm_uncertain_or_warn(claimed, payload)
-            if confirmed is not None:
-                result = PublicationResult(
-                    status="published",
-                    platform="telegram",
-                    url=f"telegram:{confirmed[1]}:{confirmed[0]}",
-                    published_at=PublicationResult.now_iso(),
-                    message_id=confirmed[0],
-                    chat_id=confirmed[1],
-                    queue_id=claimed.id,
-                )
-                self._on_part_published(claimed, result)
-                return result
+            self.logger.warning(
+                "possible duplicate: retrying uncertain Telegram send for queue job %s "
+                "(Bot API cannot confirm prior delivery)",
+                claimed.id,
+            )
 
         try:
             result = publisher.publish(payload)
@@ -415,34 +427,6 @@ class PublisherManager:
             result.status = status
         return result
 
-    def _confirm_uncertain_or_warn(
-        self,
-        claimed: QueueItem,
-        payload: PublishPayload,
-    ) -> tuple[int, str] | None:
-        client = self._resolve_telegram_client()
-        if client is None:
-            self.logger.warning(
-                "Cannot confirm prior Telegram send (no client); possible duplicate"
-            )
-            return None
-        confirmed = client.try_confirm_sent_message(
-            expected_text=str(payload.text or "")[:200] or None,
-            after_message_id=claimed.reply_to_message_id,
-        )
-        if confirmed is not None:
-            self.logger.info(
-                "Confirmed prior Telegram send id=%s for queue job %s; skipping resend",
-                confirmed,
-                claimed.id,
-            )
-            return confirmed, client.channel_id
-        self.logger.warning(
-            "possible duplicate: retrying uncertain Telegram send for queue job %s",
-            claimed.id,
-        )
-        return None
-
     def _resolve_telegram_client(self) -> TelegramPublisher | None:
         if self._telegram_client is not None:
             return self._telegram_client
@@ -478,14 +462,14 @@ class PublisherManager:
             return
         done, total = self.queue.parts_published_count(refreshed)
         if done < total and parent_id:
-            # Annotate parent with progress (parent may itself be a published part).
             parent = self.queue.get(parent_id)
             if parent is not None and parent.part_index == 1 and done < total:
-                # Keep part-1 as published; progress lives in last_error of parent
-                # only when we want aggregate — use a lightweight note via
-                # mark_partially_published on a synthetic sense: update parent's
-                # last_error while leaving status published for the sent part.
-                # Aggregate status is computed in _aggregate_results.
+                self.queue.mark_partially_published(
+                    parent_id,
+                    parts_done=done,
+                    parts_total=total,
+                    message_id=message_id,
+                )
                 self.logger.info(
                     "PublisherManager: partially_published parent=%s parts=%s/%s",
                     parent_id,
@@ -599,6 +583,10 @@ class PublisherManager:
         return any(item.platform == "telegram" and item.status == "published" for item in items)
 
     def drain_retries(self, limit: int = 50) -> list[PublicationResult]:
-        """Re-queue eligible ``failed`` jobs and process them."""
+        """
+        Manually re-queue eligible ``failed`` jobs and process them.
+
+        Intended for CLI / operator use only — never called automatically.
+        """
         self.queue.drain_retries(limit=limit)
         return self.process_due(limit=limit)

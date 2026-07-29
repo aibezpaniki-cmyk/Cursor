@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 from taipu.quality.similarity import is_similar, similarity_ratio
 
@@ -45,9 +46,7 @@ class DuplicateDetector:
 
     @contextmanager
     def _connect(self) -> Generator[sqlite3.Connection, None, None]:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.db_path)
-        connection.row_factory = sqlite3.Row
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

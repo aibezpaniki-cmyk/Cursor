@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--agents",
         action="store_true",
         help="Run the multi-agent chain instead of the classic Pipeline",
+    )
+    parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="Repeat pipeline/agents cycles until interrupted",
+    )
+    parser.add_argument(
+        "--loop-interval",
+        type=float,
+        default=None,
+        help="Seconds between --loop cycles (default: config loop_interval_seconds)",
     )
     return parser.parse_args(argv)
 
@@ -110,10 +122,14 @@ def build_runtime(
         queue_db_path=root / "data" / "queue.db",
         max_attempts=config.publish_max_attempts,
         base_delay_seconds=config.publish_retry_base_delay,
+        max_total_attempts=config.publish_max_total_attempts,
     )
     if not publisher_manager.initialize():
         logger.error("PublisherManager initialization failed.")
         return 1
+    # Reconcile is also invoked inside initialize(); call again for an explicit
+    # startup log line when waiting_part rows were repaired.
+    publisher_manager.reconcile_parts()
     analytics.attach_publishers(publisher_manager)
 
     provider_manager = ProviderManager(
@@ -315,9 +331,34 @@ def main(argv: list[str] | None = None) -> int:
     analytics = build_analytics(root, db_path)
     if args.stats:
         return run_stats(config, analytics, root=root)
-    if args.agents:
-        return run_agents(config, analytics, root=root)
-    return run_pipeline(config, analytics, root=root)
+
+    def _once() -> int:
+        if args.agents:
+            return run_agents(config, analytics, root=root)
+        return run_pipeline(config, analytics, root=root)
+
+    if not args.loop:
+        return _once()
+
+    interval = (
+        float(args.loop_interval)
+        if args.loop_interval is not None
+        else float(config.loop_interval_seconds)
+    )
+    logger = setup_logger(log_level=config.log_level, log_dir=log_dir)
+    exit_code = 0
+    cycle = 0
+    while True:
+        cycle += 1
+        logger.info("Loop cycle %s starting (interval=%.1fs)", cycle, interval)
+        exit_code = _once()
+        logger.info("Loop cycle %s finished exit=%s; sleeping %.1fs", cycle, exit_code, interval)
+        try:
+            time.sleep(max(0.0, interval))
+        except KeyboardInterrupt:
+            logger.info("Loop interrupted by user")
+            break
+    return exit_code
 
 
 if __name__ == "__main__":

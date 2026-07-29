@@ -34,6 +34,8 @@ class Config:
         "rss_max_workers": 5,
         "telegram_min_interval_seconds": 3.0,
         "rewrite_cache_ttl_hours": 168,
+        "loop_interval_seconds": 300.0,
+        "publish_max_total_attempts": 10,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -196,6 +198,26 @@ class Config:
         self.publish_max_attempts: int = int(self._data.get("publish_max_attempts", 3) or 3)
         self.publish_retry_base_delay: float = float(
             self._data.get("publish_retry_base_delay", 30) or 30
+        )
+        self.publish_max_total_attempts: int = max(
+            1,
+            int(
+                self._data.get(
+                    "publish_max_total_attempts",
+                    self.DEFAULTS["publish_max_total_attempts"],
+                )
+                or int(str(self.DEFAULTS["publish_max_total_attempts"]))
+            ),
+        )
+        self.loop_interval_seconds: float = max(
+            0.0,
+            float(
+                self._data.get(
+                    "loop_interval_seconds",
+                    self.DEFAULTS["loop_interval_seconds"],
+                )
+                or float(str(self.DEFAULTS["loop_interval_seconds"]))
+            ),
         )
 
     def _load(self) -> dict[str, Any]:
@@ -484,5 +506,7 @@ class Config:
             "PUBLISHERS": publishers,
             "publish_max_attempts": self.publish_max_attempts,
             "publish_retry_base_delay": self.publish_retry_base_delay,
+            "publish_max_total_attempts": self.publish_max_total_attempts,
+            "loop_interval_seconds": self.loop_interval_seconds,
             "RSS_FEEDS": list(self.rss_feeds),
         }

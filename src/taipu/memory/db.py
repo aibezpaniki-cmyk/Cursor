@@ -7,6 +7,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_memory_logger
 
 SCHEMA_SQL = """
@@ -104,10 +105,7 @@ class MemoryDatabase:
 
     @contextmanager
     def connect(self) -> Generator[sqlite3.Connection, None, None]:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.db_path)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

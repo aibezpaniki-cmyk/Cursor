@@ -27,6 +27,51 @@ TELEGRAM_CAPTION_LIMIT = 1024
 DEFAULT_MIN_INTERVAL_SECONDS = 3.0
 _PART_RATE_LIMIT_RETRIES = 2
 
+
+def _connection_aborted_after_send(exc: BaseException) -> bool:
+    """True when the TCP session likely dropped after request bytes were sent."""
+    try:
+        from urllib3.exceptions import ProtocolError as Urllib3ProtocolError
+    except ImportError:  # pragma: no cover
+        Urllib3ProtocolError = None  # type: ignore[misc, assignment]
+
+    causes: list[BaseException] = [exc]
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        cause = current.__cause__ or current.__context__
+        if isinstance(cause, BaseException):
+            causes.append(cause)
+            current = cause
+        else:
+            args = getattr(current, "args", ())
+            nested = args[0] if args else None
+            if isinstance(nested, BaseException):
+                causes.append(nested)
+                current = nested
+            else:
+                break
+
+    for item in causes:
+        if Urllib3ProtocolError is not None and isinstance(item, Urllib3ProtocolError):
+            return True
+        name = type(item).__name__
+        if name in {"ProtocolError", "RemoteDisconnected", "IncompleteRead"}:
+            return True
+        text = str(item).lower()
+        if any(
+            needle in text
+            for needle in (
+                "connection aborted",
+                "remote end closed",
+                "broken pipe",
+                "connection reset",
+            )
+        ):
+            return True
+    return False
+
 # HTTPAdapter retries apply to safe/idempotent GET only.
 # POST (sendMessage / sendPhoto) must never be auto-retried: Telegram may have
 # already accepted the message. Queue-level claim + RetryManager is the only
@@ -142,13 +187,27 @@ class TelegramPublisher:
         self._last_send_at = time.monotonic()
 
     def _raise_post_transport(self, exc: BaseException) -> NoReturn:
-        """Map POST transport failures: timeout/disconnect → uncertain."""
-        if isinstance(exc, requests.Timeout):
-            raise SendUncertainError(f"Telegram POST timeout (possible duplicate): {exc}") from exc
-        if isinstance(exc, requests.ConnectionError):
+        """Map POST transport failures by whether bytes may have reached Telegram."""
+        if isinstance(exc, requests.ConnectTimeout):
+            raise TransientError(f"Telegram POST connect timeout: {exc}") from exc
+        if isinstance(exc, requests.ReadTimeout):
             raise SendUncertainError(
-                f"Telegram POST connection aborted (possible duplicate): {exc}"
+                f"Telegram POST read timeout (possible duplicate): {exc}"
             ) from exc
+        if isinstance(exc, requests.Timeout):
+            raise SendUncertainError(
+                f"Telegram POST timeout (possible duplicate): {exc}"
+            ) from exc
+        if isinstance(exc, requests.exceptions.ChunkedEncodingError):
+            raise SendUncertainError(
+                f"Telegram POST aborted mid-response (possible duplicate): {exc}"
+            ) from exc
+        if isinstance(exc, requests.ConnectionError):
+            if _connection_aborted_after_send(exc):
+                raise SendUncertainError(
+                    f"Telegram POST connection aborted (possible duplicate): {exc}"
+                ) from exc
+            raise TransientError(f"Telegram POST connection error: {exc}") from exc
         raise TransientError(f"Telegram network error: {exc}") from exc
 
     def _post_json(self, method: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -157,7 +216,17 @@ class TelegramPublisher:
         response: requests.Response
         try:
             response = self._session.post(url, json=payload, timeout=self.timeout)
-        except (requests.Timeout, requests.ConnectionError, requests.RequestException) as exc:
+        except requests.ConnectTimeout as exc:
+            self._raise_post_transport(exc)
+        except requests.ReadTimeout as exc:
+            self._raise_post_transport(exc)
+        except requests.Timeout as exc:
+            self._raise_post_transport(exc)
+        except requests.exceptions.ChunkedEncodingError as exc:
+            self._raise_post_transport(exc)
+        except requests.ConnectionError as exc:
+            self._raise_post_transport(exc)
+        except requests.RequestException as exc:
             self._raise_post_transport(exc)
         finally:
             self._mark_sent()
@@ -174,7 +243,17 @@ class TelegramPublisher:
         response: requests.Response
         try:
             response = self._session.post(url, data=data, files=files, timeout=self.timeout)
-        except (requests.Timeout, requests.ConnectionError, requests.RequestException) as exc:
+        except requests.ConnectTimeout as exc:
+            self._raise_post_transport(exc)
+        except requests.ReadTimeout as exc:
+            self._raise_post_transport(exc)
+        except requests.Timeout as exc:
+            self._raise_post_transport(exc)
+        except requests.exceptions.ChunkedEncodingError as exc:
+            self._raise_post_transport(exc)
+        except requests.ConnectionError as exc:
+            self._raise_post_transport(exc)
+        except requests.RequestException as exc:
             self._raise_post_transport(exc)
         finally:
             self._mark_sent()
@@ -242,9 +321,6 @@ class TelegramPublisher:
 
         result = data.get("result")
         if not isinstance(result, dict):
-            # getUpdates returns a list — allow callers to handle via raw path.
-            if isinstance(result, list):
-                return {"_list": result}
             raise TransientError("Telegram response missing result object")
         return result
 
@@ -393,70 +469,6 @@ class TelegramPublisher:
         self.last_result = send_result
         logger.info("Telegram photo URL sent id=%s", message_id)
         return send_result
-
-    def try_confirm_sent_message(
-        self,
-        *,
-        expected_text: str | None = None,
-        after_message_id: int | None = None,
-    ) -> int | None:
-        """
-        Best-effort check whether a message was already delivered.
-
-        Uses ``getUpdates`` when available. Channel posts are often invisible
-        to bots via getUpdates; returns ``None`` when confirmation is impossible.
-        """
-        try:
-            raw = self._get(
-                "getUpdates", params={"limit": 50, "allowed_updates": '["channel_post","message"]'}
-            )
-        except PublishError as exc:
-            logger.warning(
-                "Cannot confirm prior Telegram send (%s); possible duplicate on retry",
-                exc,
-            )
-            return None
-
-        updates = raw.get("_list") if isinstance(raw, dict) else None
-        if not isinstance(updates, list):
-            logger.warning(
-                "Cannot confirm prior Telegram send (getUpdates shape); possible duplicate"
-            )
-            return None
-
-        needle = (expected_text or "")[:200]
-        for update in updates:
-            if not isinstance(update, dict):
-                continue
-            msg = update.get("channel_post") or update.get("message") or {}
-            if not isinstance(msg, dict):
-                continue
-            chat = msg.get("chat") or {}
-            chat_username = str(chat.get("username", "") or "")
-            chat_numeric = str(chat.get("id", "") or "")
-            channel = self.channel_id.lstrip("@")
-            matched = (
-                channel in chat_numeric
-                or channel == chat_username.lstrip("@")
-                or chat_numeric == str(self.channel_id)
-            )
-            if not matched:
-                continue
-            mid = msg.get("message_id")
-            if mid is None:
-                continue
-            mid_int = int(mid)
-            if after_message_id is not None and mid_int <= int(after_message_id):
-                continue
-            text = str(msg.get("text") or msg.get("caption") or "")
-            if needle and needle not in text:
-                continue
-            return mid_int
-
-        logger.warning(
-            "Cannot confirm prior Telegram send via getUpdates; possible duplicate on retry"
-        )
-        return None
 
     def healthcheck(self) -> bool:
         """Verify bot token via getMe and that the channel is reachable."""

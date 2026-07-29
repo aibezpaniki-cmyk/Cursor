@@ -170,6 +170,7 @@ class Statistics:
             "avg_duration": {},
             "errors": 0,
             "retries": 0,
+            "stale_waiting_parts": 0,
             "platforms": {},
         }
         manager = self.publisher_manager
@@ -184,6 +185,7 @@ class Statistics:
         section["platforms"] = platforms
         section["errors"] = int(stats.get("errors", 0) or 0)
         section["retries"] = int(stats.get("retries", 0) or 0)
+        section["stale_waiting_parts"] = int(stats.get("stale_waiting_parts", 0) or 0)
         success_rate: dict[str, float] = {}
         avg_duration: dict[str, float] = {}
         for name, values in platforms.items():

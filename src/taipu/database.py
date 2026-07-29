@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 from taipu.paths import resolve_project_root
 from taipu.utils.urls import normalize_url
@@ -43,9 +44,7 @@ class Database:
     @contextmanager
     def _connect(self) -> Generator[sqlite3.Connection, None, None]:
         """Open a SQLite connection with row access by column name."""
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.db_path)
-        connection.row_factory = sqlite3.Row
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

@@ -312,7 +312,10 @@ class PublicationQueue:
             connection.execute(
                 """
                 UPDATE publication_queue
-                SET status = 'partially_published',
+                SET status = CASE
+                        WHEN status = 'published' THEN status
+                        ELSE 'partially_published'
+                    END,
                     result_url = CASE WHEN ? != '' THEN ? ELSE result_url END,
                     duration = ?,
                     updated_at = ?,
