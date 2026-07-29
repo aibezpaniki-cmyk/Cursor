@@ -65,9 +65,7 @@ _PLATFORM_STATUSES = (
     "cancelled",
 )
 
-_TERMINAL_PART_STATUSES = frozenset(
-    {"failed_permanent", "needs_manual_review", "cancelled"}
-)
+_TERMINAL_PART_STATUSES = frozenset({"failed_permanent", "needs_manual_review", "cancelled"})
 
 
 @dataclass
@@ -641,8 +639,7 @@ class PublicationQueue:
 
                     if part.status in _TERMINAL_PART_STATUSES:
                         error = (
-                            f"cancelled: prior part {part.part_index} "
-                            f"terminal status={part.status}"
+                            f"cancelled: prior part {part.part_index} terminal status={part.status}"
                         )[:1000]
                         for later in parts[index + 1 :]:
                             if later.status != "waiting_part":

@@ -283,9 +283,7 @@ class RSSReader:
     def _fetch_feed(self, feed_url: str) -> tuple[list[RSSEntry], PendingFeedCondition | None]:
         headers = {
             "User-Agent": self.user_agent,
-            "Accept": (
-                "application/rss+xml, application/atom+xml, " "application/xml, text/xml, */*"
-            ),
+            "Accept": ("application/rss+xml, application/atom+xml, application/xml, text/xml, */*"),
         }
         if self.condition_store is not None:
             etag, last_modified = self.condition_store.get(feed_url)

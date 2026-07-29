@@ -72,6 +72,7 @@ def _connection_aborted_after_send(exc: BaseException) -> bool:
             return True
     return False
 
+
 # HTTPAdapter retries apply to safe/idempotent GET only.
 # POST (sendMessage / sendPhoto) must never be auto-retried: Telegram may have
 # already accepted the message. Queue-level claim + RetryManager is the only
@@ -195,9 +196,7 @@ class TelegramPublisher:
                 f"Telegram POST read timeout (possible duplicate): {exc}"
             ) from exc
         if isinstance(exc, requests.Timeout):
-            raise SendUncertainError(
-                f"Telegram POST timeout (possible duplicate): {exc}"
-            ) from exc
+            raise SendUncertainError(f"Telegram POST timeout (possible duplicate): {exc}") from exc
         if isinstance(exc, requests.exceptions.ChunkedEncodingError):
             raise SendUncertainError(
                 f"Telegram POST aborted mid-response (possible duplicate): {exc}"

@@ -239,12 +239,12 @@ class Config:
             ) from exc
         except OSError as exc:
             raise ConfigError(
-                f"Unable to read config file: {self.path}\n" f"System error: {exc}"
+                f"Unable to read config file: {self.path}\nSystem error: {exc}"
             ) from exc
 
         if not isinstance(data, dict):
             raise ConfigError(
-                f"Config root must be a JSON object (got {type(data).__name__}): " f"{self.path}"
+                f"Config root must be a JSON object (got {type(data).__name__}): {self.path}"
             )
 
         return data
@@ -277,10 +277,10 @@ class Config:
         allowed_levels = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}
         if log_level not in allowed_levels:
             allowed = ", ".join(sorted(allowed_levels))
-            raise ConfigError(f"Invalid LOG_LEVEL: {log_level!r}\n" f"Allowed values: {allowed}")
+            raise ConfigError(f"Invalid LOG_LEVEL: {log_level!r}\nAllowed values: {allowed}")
 
         if "RSS_FEEDS" in self._data and not isinstance(self._data["RSS_FEEDS"], list):
-            raise ConfigError("RSS_FEEDS must be a JSON array of feed URLs.\n" f"File: {self.path}")
+            raise ConfigError(f"RSS_FEEDS must be a JSON array of feed URLs.\nFile: {self.path}")
 
         ai_provider = (
             str(self._data.get("ai_provider", self.DEFAULTS["ai_provider"])).strip().lower()
@@ -288,13 +288,11 @@ class Config:
         )
         if ai_provider not in self.ALLOWED_AI_MODES:
             allowed = ", ".join(sorted(self.ALLOWED_AI_MODES))
-            raise ConfigError(
-                f"Invalid ai_provider: {ai_provider!r}\n" f"Allowed values: {allowed}"
-            )
+            raise ConfigError(f"Invalid ai_provider: {ai_provider!r}\nAllowed values: {allowed}")
 
         if "AI_PROVIDERS" in self._data and not isinstance(self._data["AI_PROVIDERS"], dict):
             raise ConfigError(
-                "AI_PROVIDERS must be a JSON object of provider settings.\n" f"File: {self.path}"
+                f"AI_PROVIDERS must be a JSON object of provider settings.\nFile: {self.path}"
             )
 
         for section in ("FIRECRAWL", "SCRAPECREATORS", "HTML"):
@@ -306,11 +304,11 @@ class Config:
 
         if "PUBLISHERS" in self._data and not isinstance(self._data["PUBLISHERS"], dict):
             raise ConfigError(
-                "PUBLISHERS must be a JSON object of platform settings.\n" f"File: {self.path}"
+                f"PUBLISHERS must be a JSON object of platform settings.\nFile: {self.path}"
             )
 
         if "CONTENT_STUDIO" in self._data and not isinstance(self._data["CONTENT_STUDIO"], dict):
-            raise ConfigError("CONTENT_STUDIO must be a JSON object.\n" f"File: {self.path}")
+            raise ConfigError(f"CONTENT_STUDIO must be a JSON object.\nFile: {self.path}")
 
     @staticmethod
     def _as_bool(value: Any) -> bool:

@@ -126,8 +126,7 @@ class DuplicateDetector:
                     return True, f"exact content_hash match (id={row['id']})"
 
                 rows = connection.execute(
-                    "SELECT id, title, content FROM published_articles "
-                    "ORDER BY id DESC LIMIT 200"
+                    "SELECT id, title, content FROM published_articles ORDER BY id DESC LIMIT 200"
                 ).fetchall()
         except sqlite3.Error as exc:
             self.logger.error("DuplicateDetector.check_duplicate failed: %s", exc)
@@ -202,7 +201,7 @@ class DuplicateDetector:
         try:
             with self._connect() as connection:
                 rows = connection.execute(
-                    "SELECT content, title FROM published_articles " "ORDER BY id DESC LIMIT ?",
+                    "SELECT content, title FROM published_articles ORDER BY id DESC LIMIT ?",
                     (max(0, int(limit)),),
                 ).fetchall()
             values = [str(row["content"] or row["title"] or "") for row in rows]
