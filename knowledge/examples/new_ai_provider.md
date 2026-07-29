@@ -7,6 +7,7 @@ from dataclasses import replace
 from providers.base_provider import BaseProvider
 from providers.settings import ProviderConfig, openai_chat_rewrite
 
+
 class MyProvider(BaseProvider):
     def __init__(self, config: ProviderConfig) -> None:
         self.config = config
