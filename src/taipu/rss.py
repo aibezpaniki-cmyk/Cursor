@@ -149,6 +149,10 @@ class RSSReader:
         # Injected session is for tests only; production uses one session per thread.
         self._injected_session = session
         self._local = threading.local()
+        self._sessions: list[requests.Session] = []
+        self._sessions_lock = threading.Lock()
+        self._executor: ThreadPoolExecutor | None = None
+        self._closed = False
         self.logger = get_logger()
         self.pending_conditions: list[PendingFeedCondition] = []
         self._entries_by_feed: dict[str, list[RSSEntry]] = {}
@@ -161,7 +165,40 @@ class RSSReader:
         if session is None:
             session = requests.Session()
             self._local.session = session
+            with self._sessions_lock:
+                if session not in self._sessions:
+                    self._sessions.append(session)
         return session
+
+    def _get_executor(self) -> ThreadPoolExecutor:
+        if self._executor is None:
+            workers = min(self.max_workers, max(1, len(self.feeds) or 1))
+            self._executor = ThreadPoolExecutor(max_workers=workers)
+        return self._executor
+
+    def close(self) -> None:
+        """Close all registered HTTP sessions and shut down the thread pool."""
+        if self._closed:
+            return
+        self._closed = True
+        if self._executor is not None:
+            self._executor.shutdown(wait=False, cancel_futures=True)
+            self._executor = None
+        with self._sessions_lock:
+            count = len(self._sessions)
+            for session in self._sessions:
+                try:
+                    session.close()
+                except Exception:  # noqa: BLE001
+                    self.logger.exception("RSSReader.close: session close failed")
+            self._sessions.clear()
+        self.logger.debug("RSSReader.close: closed %s session(s)", count)
+
+    def __enter__(self) -> RSSReader:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
 
     def fetch(self) -> list[RSSEntry]:
         """
@@ -181,29 +218,26 @@ class RSSReader:
             self.logger.warning("RSSReader.fetch: no feeds configured")
             return []
 
-        workers = min(self.max_workers, len(self.feeds))
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            futures = {
-                executor.submit(self._fetch_feed, feed_url): feed_url for feed_url in self.feeds
-            }
-            for future in as_completed(futures):
-                feed_url = futures[future]
-                try:
-                    feed_entries, pending = future.result()
-                    by_feed[feed_url] = feed_entries
-                    if pending is not None:
-                        self.pending_conditions.append(pending)
-                    self.logger.info(
-                        "RSS feed fetched: %s (%s entries)",
-                        feed_url,
-                        len(feed_entries),
-                    )
-                except Exception as exc:  # noqa: BLE001 — isolate per-feed failures
-                    self.logger.error(
-                        "RSS feed failed, skipping: %s (%s)",
-                        feed_url,
-                        exc,
-                    )
+        executor = self._get_executor()
+        futures = {executor.submit(self._fetch_feed, feed_url): feed_url for feed_url in self.feeds}
+        for future in as_completed(futures):
+            feed_url = futures[future]
+            try:
+                feed_entries, pending = future.result()
+                by_feed[feed_url] = feed_entries
+                if pending is not None:
+                    self.pending_conditions.append(pending)
+                self.logger.info(
+                    "RSS feed fetched: %s (%s entries)",
+                    feed_url,
+                    len(feed_entries),
+                )
+            except Exception as exc:  # noqa: BLE001 — isolate per-feed failures
+                self.logger.error(
+                    "RSS feed failed, skipping: %s (%s)",
+                    feed_url,
+                    exc,
+                )
 
         self._entries_by_feed = by_feed
         entries = self._select_entries(by_feed)

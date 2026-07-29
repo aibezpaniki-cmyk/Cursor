@@ -22,6 +22,19 @@ from taipu.shutdown import (
 )
 
 
+class _MutableClock:
+    """Monotonic clock for signal-handler tests; extra calls return fallback."""
+
+    def __init__(self, values: list[float] | None = None, *, fallback: float = 9999.0) -> None:
+        self._values = list(values or [])
+        self.fallback = fallback
+
+    def __call__(self) -> float:
+        if self._values:
+            return self._values.pop(0)
+        return self.fallback
+
+
 @contextmanager
 def _preserved_signal_handlers():
     """Save/restore SIGINT and SIGTERM handlers around a test (thread-safe-ish)."""
@@ -112,6 +125,9 @@ class ServiceLifecycleTests(unittest.TestCase):
             seen_timestamps: list[float] = []
 
             def fake_run_pipeline(services, config, analytics, *, root):  # noqa: ANN001
+                prior = services.publisher._last_send_at
+                if len(seen_timestamps) == 1:
+                    self.assertEqual(prior, seen_timestamps[0])
                 services.publisher._last_send_at = time.monotonic()
                 seen_timestamps.append(services.publisher._last_send_at)
                 if len(seen_timestamps) >= 2:
@@ -124,8 +140,6 @@ class ServiceLifecycleTests(unittest.TestCase):
             ):
                 main_module.main(["--loop", "--loop-interval", "0"])
 
-            # Second cycle observed a _last_send_at set by the first cycle
-            # (same client instance), instead of a freshly-constructed 0.0.
             self.assertEqual(len(seen_timestamps), 2)
 
     def test_services_close_is_idempotent(self) -> None:
@@ -140,14 +154,19 @@ class ServiceLifecycleTests(unittest.TestCase):
                 analytics = build_analytics(root, root / "data" / "publisher.db")
                 services = build_runtime(config, analytics, root=root)
 
-            self.assertNotIsInstance(services, int)
-            with patch.object(
-                services.publisher, "close", wraps=services.publisher.close
-            ) as close_spy:
+            with (
+                patch.object(
+                    services.publisher, "close", wraps=services.publisher.close
+                ) as close_spy,
+                patch.object(
+                    services.rss_reader, "close", wraps=services.rss_reader.close
+                ) as rss_close_spy,
+            ):
                 services.close()
                 services.close()
                 services.close()
             close_spy.assert_called_once()
+            rss_close_spy.assert_called_once()
 
 
 class LoggerIdempotencyTests(unittest.TestCase):
@@ -157,6 +176,14 @@ class LoggerIdempotencyTests(unittest.TestCase):
         self._configured = logger_module._CONFIGURED
         self._agents_configured = logger_module._AGENTS_CONFIGURED
         self._memory_configured = logger_module._MEMORY_CONFIGURED
+        self._saved_handlers = {
+            name: list(logging.getLogger(name).handlers)
+            for name in (
+                logger_module._LOGGER_NAME,
+                logger_module._AGENTS_LOGGER_NAME,
+                logger_module._MEMORY_LOGGER_NAME,
+            )
+        }
         logger_module._CONFIGURED = False
         logger_module._AGENTS_CONFIGURED = False
         logger_module._MEMORY_CONFIGURED = False
@@ -168,6 +195,10 @@ class LoggerIdempotencyTests(unittest.TestCase):
         logger_module._CONFIGURED = self._configured
         logger_module._AGENTS_CONFIGURED = self._agents_configured
         logger_module._MEMORY_CONFIGURED = self._memory_configured
+        for name, handlers in self._saved_handlers.items():
+            logger = logging.getLogger(name)
+            logger.handlers.clear()
+            logger.handlers.extend(handlers)
 
     def test_double_setup_attaches_handlers_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -245,7 +276,7 @@ class SecondSignalGraceWindowTests(unittest.TestCase):
     def test_second_signal_within_window_exits_130(self) -> None:
         with _preserved_signal_handlers():
             install_signal_handlers()
-            with patch("taipu.shutdown.time.monotonic", side_effect=[0.0, 5.0]):
+            with patch("taipu.shutdown.time.monotonic", _MutableClock([0.0, 5.0])):
                 signal.raise_signal(signal.SIGINT)  # t=0: sets shutdown + 10s deadline
                 self.assertTrue(shutdown_requested.is_set())
                 with self.assertRaises(SystemExit) as ctx:
@@ -255,7 +286,7 @@ class SecondSignalGraceWindowTests(unittest.TestCase):
     def test_signal_after_window_elapsed_does_not_force_exit(self) -> None:
         with _preserved_signal_handlers():
             install_signal_handlers()
-            with patch("taipu.shutdown.time.monotonic", side_effect=[0.0, 1000.0]):
+            with patch("taipu.shutdown.time.monotonic", _MutableClock([0.0, 1000.0])):
                 signal.raise_signal(signal.SIGINT)  # t=0: sets shutdown + 10s deadline
                 try:
                     signal.raise_signal(signal.SIGINT)  # t=1000: window long elapsed
