@@ -14,8 +14,9 @@ from taipu.paths import resolve_project_root
 from taipu.utils.urls import normalize_url
 
 # Statuses that always block a new publish attempt for the same URL.
-_ALWAYS_BLOCKING = frozenset({"published", "success"})
+_ALWAYS_BLOCKING = frozenset({"published", "success", "failed_permanent"})
 _IN_FLIGHT = "in_flight"
+_FAILED_PERMANENT = "failed_permanent"
 
 
 class Database:
@@ -167,8 +168,9 @@ class Database:
         Atomically claim a URL with status ``in_flight`` before sending.
 
         Uses ``INSERT ... ON CONFLICT DO UPDATE`` so concurrent claimants cannot
-        both succeed. Fresh ``in_flight`` / ``published`` rows block; stale
-        ``in_flight`` (past TTL) and ``failed`` rows are reclaimed with a WARNING.
+        both succeed. Fresh ``in_flight`` / ``published`` / ``failed_permanent``
+        rows block; stale ``in_flight`` (past TTL) and retryable ``failed`` rows
+        are reclaimed with a WARNING.
         """
         if not url or not str(url).strip():
             self.logger.error("begin_publication failed: url is empty")
@@ -210,7 +212,7 @@ class Database:
                     status = excluded.status,
                     notes = excluded.notes
                 WHERE
-                    publications.status NOT IN ('published', 'success')
+                    publications.status NOT IN ('published', 'success', 'failed_permanent')
                     AND (
                         publications.status != 'in_flight'
                         OR publications.published_at IS NULL
@@ -262,6 +264,8 @@ class Database:
         final = (status or "").strip().lower() or "failed"
         if final == "success":
             final = "published"
+        if final in {"permanent", "failed_perm"}:
+            final = _FAILED_PERMANENT
 
         with self._connect() as connection:
             cursor = connection.execute(

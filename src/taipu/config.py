@@ -32,6 +32,8 @@ class Config:
         "max_llm_calls_per_run": 20,
         "rss_timeout": 30,
         "rss_max_workers": 5,
+        "telegram_min_interval_seconds": 3.0,
+        "rewrite_cache_ttl_hours": 168,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -150,6 +152,30 @@ class Config:
         )
         if self.rss_max_workers <= 0:
             self.rss_max_workers = int(str(self.DEFAULTS["rss_max_workers"]))
+        self.telegram_min_interval_seconds: float = float(
+            str(
+                self._data.get(
+                    "telegram_min_interval_seconds",
+                    self.DEFAULTS["telegram_min_interval_seconds"],
+                )
+                or self.DEFAULTS["telegram_min_interval_seconds"]
+            )
+        )
+        if self.telegram_min_interval_seconds < 0:
+            self.telegram_min_interval_seconds = float(
+                str(self.DEFAULTS["telegram_min_interval_seconds"])
+            )
+        self.rewrite_cache_ttl_hours: float = float(
+            str(
+                self._data.get(
+                    "rewrite_cache_ttl_hours",
+                    self.DEFAULTS["rewrite_cache_ttl_hours"],
+                )
+                or self.DEFAULTS["rewrite_cache_ttl_hours"]
+            )
+        )
+        if self.rewrite_cache_ttl_hours < 0:
+            self.rewrite_cache_ttl_hours = float(str(self.DEFAULTS["rewrite_cache_ttl_hours"]))
         self.forbidden_words: list[str] = self._parse_string_list(
             self._data.get("forbidden_words", [])
         )
@@ -448,6 +474,8 @@ class Config:
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
             "rss_timeout": self.rss_timeout,
             "rss_max_workers": self.rss_max_workers,
+            "telegram_min_interval_seconds": self.telegram_min_interval_seconds,
+            "rewrite_cache_ttl_hours": self.rewrite_cache_ttl_hours,
             "forbidden_words": list(self.forbidden_words),
             "AI_PROVIDERS": providers,
             "FIRECRAWL": mask_parser(self.firecrawl),

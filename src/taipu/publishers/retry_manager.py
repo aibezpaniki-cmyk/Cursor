@@ -16,6 +16,10 @@ class RetryManager:
     Retries only when the failure is marked retryable (typed ``PublishError``
     or an explicit ``retryable=True`` flag). Backoff:
     ``base_delay * 2 ** (attempts - 1)`` seconds, or ``retry_after`` when set.
+
+    This is the **only** send-retry layer for Telegram POSTs. HTTPAdapter
+    retries are GET-only; ``publish_max_attempts`` (default 3) caps queue
+    retries for a claimed publication.
     """
 
     def __init__(

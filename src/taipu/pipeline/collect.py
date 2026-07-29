@@ -34,5 +34,8 @@ class CollectStage(PipelineStage):
         entries = reader.fetch()
         context.entries = list(entries)
         context.stats["total"] = len(context.entries)
+        # Defer ETag commit until PipelineManager finishes processing items.
+        context.extras["rss_reader"] = reader
+        context.extras["pending_feed_conditions"] = list(reader.pending_conditions)
         self.logger.info("CollectStage: collected %s entries", len(context.entries))
         return context

@@ -16,6 +16,8 @@
   "max_llm_calls_per_run": 20,
   "rss_timeout": 30,
   "rss_max_workers": 5,
+  "telegram_min_interval_seconds": 3.0,
+  "rewrite_cache_ttl_hours": 168,
   "forbidden_words": [],
   "RSS_FEEDS": [
     "https://example.com/rss.xml"

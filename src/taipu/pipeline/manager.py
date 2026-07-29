@@ -92,4 +92,18 @@ class PipelineManager:
                 continue
 
         self.logger.info("PipelineManager: finished %s", self.context.stats)
+        self._commit_feed_conditions()
         return dict(self.context.stats)
+
+    def _commit_feed_conditions(self) -> None:
+        """Persist ETag / Last-Modified only after a full processing pass."""
+        reader = self.context.extras.get("rss_reader")
+        if reader is None:
+            return
+        try:
+            reader.commit_conditions()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.exception(
+                "PipelineManager: failed to commit feed conditions (%s)",
+                exc,
+            )

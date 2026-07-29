@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -105,6 +106,18 @@ class PromptManager:
         for key, value in values.items():
             rendered = rendered.replace(f"{{{{{key}}}}}", value)
         return rendered
+
+    def version(self, name: str) -> str:
+        """Return a short fingerprint of the on-disk template (mtime + sha256)."""
+
+        path = self._prompt_path(name)
+        content = self.load(name)
+        digest = hashlib.sha256(content.encode()).hexdigest()[:16]
+        try:
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            mtime_ns = 0
+        return f"{mtime_ns}:{digest}"
 
     def clear_cache(self) -> None:
         """Drop all cached prompt contents."""
