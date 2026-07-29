@@ -18,15 +18,20 @@ cd telegram-ai-publisher
 
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -c constraints.txt -e ".[dev]"
 
 cp config/config.example.json config/config.json
 # заполните BOT_TOKEN, CHANNEL_ID, AI_PROVIDERS
+# опционально: export TAIPU_HOME=/path/to/checkout
 
-python src/main.py
-python src/main.py --agents
-python src/main.py --stats
+taipu --help
+taipu --agents
+taipu --stats
 ```
+
+> Console script: prefer **`taipu`**. An alias `tap` is installed for convenience,
+> but **tappy/pytest-tap** also ships a `tap` script — use `taipu` in shared envs.
+> Import package is `taipu` (not `tap`). See [docs/adr/0002-package-name.md](docs/adr/0002-package-name.md).
 
 Подробнее: [docs/deployment.md](docs/deployment.md), [docs/configuration.md](docs/configuration.md)
 

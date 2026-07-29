@@ -8,9 +8,9 @@ import time
 import unittest
 from pathlib import Path
 
-from tap.logger import setup_logger
-from tap.paths import PROJECT_ROOT
-from tap.providers.prompt_manager import PromptManager, PromptNotFoundError
+from taipu.logger import setup_logger
+from taipu.paths import PROJECT_ROOT
+from taipu.providers.prompt_manager import PromptManager, PromptNotFoundError
 
 
 class PromptManagerTests(unittest.TestCase):

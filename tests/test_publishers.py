@@ -7,13 +7,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from tap.publishers.base_publisher import PublicationResult, PublishPayload
-from tap.publishers.dzen_publisher import DzenPublisher
-from tap.publishers.publisher_manager import PublisherManager
-from tap.publishers.queue import PublicationQueue
-from tap.publishers.retry_manager import RetryManager
-from tap.publishers.webhook_publisher import WebhookPublisher
-from tap.publishers.wordpress_publisher import WordPressPublisher
+from taipu.publishers.base_publisher import PublicationResult, PublishPayload
+from taipu.publishers.dzen_publisher import DzenPublisher
+from taipu.publishers.publisher_manager import PublisherManager
+from taipu.publishers.queue import PublicationQueue
+from taipu.publishers.retry_manager import RetryManager
+from taipu.publishers.webhook_publisher import WebhookPublisher
+from taipu.publishers.wordpress_publisher import WordPressPublisher
 
 
 class PublicationResultTests(unittest.TestCase):

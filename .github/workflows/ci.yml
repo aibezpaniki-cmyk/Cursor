@@ -42,7 +42,7 @@ jobs:
         run: mypy src
 
       - name: Pytest with coverage
-        run: pytest -q --cov=tap --cov-report=term-missing --cov-fail-under=65
+        run: pytest -q --cov=taipu --cov-report=term-missing --cov-fail-under=65
 
   config-example:
     name: config.example.json parses via Config
@@ -65,7 +65,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          from tap.config import Config
+          from taipu.config import Config
 
           path = Path("config/config.example.json")
           cfg = Config(path, allow_placeholders=True)

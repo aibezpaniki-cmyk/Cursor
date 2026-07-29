@@ -7,22 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed import package `tap` → `taipu`; distribution `telegram-ai-publisher`;
+  console script `taipu` (alias `tap` deprecated due to tappy collision);
+  env `TAIPU_HOME` (`TAP_HOME` deprecated fallback). See `docs/adr/0002-package-name.md`.
+
 ### Added
 
-- Config `in_flight_ttl_minutes` (default 30): stale `in_flight` claims are reclaimable
 - `Publication.dedup_key` separate from original feed `url` (messages keep original link)
 - Phase 2 follow-up tests (`tests/test_phase2_followups.py`)
-- `tap.utils.urls.normalize_url` for dedup keys (https, host lower, drop fragment/utm/yclid/fbclid/gclid, trailing slash)
+- `taipu.utils.urls.normalize_url` for dedup keys (https, host lower, drop fragment/utm/yclid/fbclid/gclid, trailing slash)
 - Database claim API: `begin_publication` (`in_flight`) / `finalize_publication` (`published`|`failed`)
 - Phase 2 regression tests (`tests/test_phase2.py`) for provider wiring, secret masking, fail-closed dedup, in_flight publish, URL normalize
-- `resolve_project_root()`: `TAP_HOME` → CWD `config/config.json` walk → `__file__` fallback only with `pyproject.toml`
+- `resolve_project_root()`: `TAIPU_HOME` → CWD `config/config.json` walk → `__file__` fallback only with `pyproject.toml`
 - CLI `--config PATH` for explicit config file
 - `docs/typing-debt.md` — schedule for clearing mypy `ignore_errors`
-- Packaging: `pyproject.toml` for installable package `tap` (src-layout, Python >=3.11)
-- Console script entry point: `tap = tap.main:main`
+- Packaging: `pyproject.toml` for installable package `taipu` (src-layout, Python >=3.11)
+- Console script entry point: `tap = taipu.main:main`
 - Dev extras / `requirements-dev.txt` and pinned `constraints.txt`
 - GitHub Actions CI (Python 3.11/3.12): ruff → mypy → pytest --cov, plus Config parse job for `config/config.example.json`
-- `tap.paths.PROJECT_ROOT` and `tap.clients` package
+- `taipu.paths.PROJECT_ROOT` and `taipu.clients` package
 - Packaging smoke tests (`tests/test_packaging.py`)
 
 ### Changed
@@ -36,10 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Database.is_published` is fail-closed (re-raises `sqlite3.Error`)
 - Publish path claims `in_flight` before send; success → `published`, failure → `failed` (retryable)
 - Renamed Content Studio `ctr_forecast` → `ctr_heuristic_score` (heuristic without training data)
-- Cleared mypy `ignore_errors` for Phase 2 modules (`tap.config`, `tap.database`, `tap.providers.*`, `tap.utils.*`)
+- Cleared mypy `ignore_errors` for Phase 2 modules (`taipu.config`, `taipu.database`, `taipu.providers.*`, `taipu.utils.*`)
 - CI: `ruff format --check src tests` and pytest `--cov-fail-under=60`
-- Relocated sources from `src/` to `src/tap/` with absolute imports (`from tap...`)
-- Renamed `telegram.py` → `tap/clients/telegram_client.py` to avoid shadowing `telegram` (python-telegram-bot)
+- Relocated sources from `src/` to `src/taipu/` with absolute imports (`from taipu...`)
+- Renamed `telegram.py` → `taipu/clients/telegram_client.py` to avoid shadowing `telegram` (python-telegram-bot)
 - Removed all `sys.path.insert` hacks from `main` and tests
 - `Config(..., allow_placeholders=True)` so example config can be validated in CI without weakening production placeholder checks
 

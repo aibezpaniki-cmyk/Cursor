@@ -9,16 +9,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from tap.config import Config
-from tap.database import Database
-from tap.pipeline.base import PipelineContext
-from tap.pipeline.publish import PublishStage
-from tap.processor import Publication
-from tap.providers.mock_provider import MockProvider
-from tap.providers.provider_manager import ProviderManager
-from tap.quality.duplicate_detector import DuplicateDetector
-from tap.quality.quality_checker import QualityChecker, QualityReport
-from tap.utils.urls import normalize_url
+from taipu.config import Config
+from taipu.database import Database
+from taipu.pipeline.base import PipelineContext
+from taipu.pipeline.publish import PublishStage
+from taipu.processor import Publication
+from taipu.providers.mock_provider import MockProvider
+from taipu.providers.provider_manager import ProviderManager
+from taipu.quality.duplicate_detector import DuplicateDetector
+from taipu.quality.quality_checker import QualityChecker, QualityReport
+from taipu.utils.urls import normalize_url
 
 
 def _write_config(path: Path, **overrides: object) -> Path:

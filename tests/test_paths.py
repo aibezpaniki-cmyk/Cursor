@@ -6,24 +6,34 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tap.main import parse_args
-from tap.paths import resolve_project_root
+from taipu.main import parse_args
+from taipu.paths import resolve_project_root
 
 
 class ResolveProjectRootTests(unittest.TestCase):
-    def test_tap_home_env_wins(self) -> None:
+    def test_taipu_home_env_wins(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()
-            # CWD marker must not override TAP_HOME.
+            # CWD marker must not override TAIPU_HOME.
             cwd = home / "workdir"
             cwd.mkdir()
             (cwd / "config").mkdir()
             (cwd / "config" / "config.json").write_text("{}", encoding="utf-8")
 
             root = resolve_project_root(
-                environ={"TAP_HOME": str(home)},
+                environ={"TAIPU_HOME": str(home)},
                 cwd=cwd,
-                anchor_file=home / "src" / "tap" / "paths.py",
+                anchor_file=home / "src" / "taipu" / "paths.py",
+            )
+            self.assertEqual(root, home)
+
+    def test_deprecated_tap_home_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            root = resolve_project_root(
+                environ={"TAP_HOME": str(home)},
+                cwd=home / "empty",
+                anchor_file=home / "src" / "taipu" / "paths.py",
             )
             self.assertEqual(root, home)
 
@@ -35,7 +45,7 @@ class ResolveProjectRootTests(unittest.TestCase):
             (project / "config").mkdir()
             (project / "config" / "config.json").write_text("{}", encoding="utf-8")
 
-            # No TAP_HOME; anchor points somewhere without pyproject.
+            # No TAIPU_HOME; anchor points somewhere without pyproject.
             root = resolve_project_root(
                 environ={},
                 cwd=nested,
@@ -46,7 +56,7 @@ class ResolveProjectRootTests(unittest.TestCase):
     def test_file_fallback_requires_pyproject(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp).resolve()
-            pkg = project / "src" / "tap"
+            pkg = project / "src" / "taipu"
             pkg.mkdir(parents=True)
             anchor = pkg / "paths.py"
             anchor.write_text("# stub\n", encoding="utf-8")
@@ -66,7 +76,7 @@ class ResolveProjectRootTests(unittest.TestCase):
     def test_file_fallback_rejected_without_pyproject(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp).resolve()
-            pkg = project / "src" / "tap"
+            pkg = project / "src" / "taipu"
             pkg.mkdir(parents=True)
             anchor = pkg / "paths.py"
             anchor.write_text("# stub\n", encoding="utf-8")
@@ -83,7 +93,7 @@ class ResolveProjectRootTests(unittest.TestCase):
     def test_invalid_tap_home_raises(self) -> None:
         with self.assertRaises(FileNotFoundError):
             resolve_project_root(
-                environ={"TAP_HOME": "/definitely/missing/tap-home-xyz"},
+                environ={"TAIPU_HOME": "/definitely/missing/tap-home-xyz"},
                 cwd=Path.cwd(),
             )
 
