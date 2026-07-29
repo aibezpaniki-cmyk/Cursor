@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +36,15 @@ class RSSEntry:
         return asdict(self)
 
 
+@dataclass
+class PendingFeedCondition:
+    """ETag / Last-Modified to commit only after entries are processed."""
+
+    feed_url: str
+    etag: str | None
+    last_modified: str | None
+
+
 class FeedConditionStore:
     """Persist ETag / Last-Modified per feed URL for conditional GETs."""
 
@@ -42,9 +53,13 @@ class FeedConditionStore:
         self.logger = get_logger()
         self._ensure()
 
-    def _ensure(self) -> None:
+    def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as connection:
+        return sqlite3.connect(self.db_path)
+
+    def _ensure(self) -> None:
+        connection = self._connect()
+        try:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS feed_conditions (
@@ -56,13 +71,18 @@ class FeedConditionStore:
                 """
             )
             connection.commit()
+        finally:
+            connection.close()
 
     def get(self, feed_url: str) -> tuple[str | None, str | None]:
-        with sqlite3.connect(self.db_path) as connection:
+        connection = self._connect()
+        try:
             row = connection.execute(
                 "SELECT etag, last_modified FROM feed_conditions WHERE feed_url = ?",
                 (feed_url,),
             ).fetchone()
+        finally:
+            connection.close()
         if row is None:
             return None, None
         return row[0], row[1]
@@ -74,7 +94,8 @@ class FeedConditionStore:
         etag: str | None,
         last_modified: str | None,
     ) -> None:
-        with sqlite3.connect(self.db_path) as connection:
+        connection = self._connect()
+        try:
             connection.execute(
                 """
                 INSERT INTO feed_conditions (feed_url, etag, last_modified, updated_at)
@@ -92,6 +113,17 @@ class FeedConditionStore:
                 ),
             )
             connection.commit()
+        finally:
+            connection.close()
+
+    def commit_many(self, pending: list[PendingFeedCondition]) -> None:
+        """Persist a batch of conditions after a successful processing run."""
+        for item in pending:
+            self.set(
+                item.feed_url,
+                etag=item.etag,
+                last_modified=item.last_modified,
+            )
 
 
 class RSSReader:
@@ -114,21 +146,40 @@ class RSSReader:
         self.max_items_per_run = max(0, int(max_items_per_run))
         self.user_agent = user_agent
         self.condition_store = condition_store
-        self._session = session or requests.Session()
+        # Injected session is for tests only; production uses one session per thread.
+        self._injected_session = session
+        self._local = threading.local()
         self.logger = get_logger()
+        self.pending_conditions: list[PendingFeedCondition] = []
+        self._entries_by_feed: dict[str, list[RSSEntry]] = {}
+        self._selected_urls: set[str] = set()
+
+    def _thread_session(self) -> requests.Session:
+        if self._injected_session is not None:
+            return self._injected_session
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            self._local.session = session
+        return session
 
     def fetch(self) -> list[RSSEntry]:
         """
         Download all configured feeds in parallel and return combined entries.
 
         A failure of one feed is logged and skipped; other feeds continue.
-        Results are truncated to ``max_items_per_run`` (0 = unlimited).
+        ETag / Last-Modified are staged in ``pending_conditions`` and must be
+        committed via ``commit_conditions()`` only after items are processed.
+        Selection is deterministic: per-feed newest-first, then round-robin.
         """
-        entries: list[RSSEntry] = []
+        self.pending_conditions = []
+        self._entries_by_feed = {feed: [] for feed in self.feeds}
+        self._selected_urls = set()
+        by_feed: dict[str, list[RSSEntry]] = {feed: [] for feed in self.feeds}
 
         if not self.feeds:
             self.logger.warning("RSSReader.fetch: no feeds configured")
-            return entries
+            return []
 
         workers = min(self.max_workers, len(self.feeds))
         with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -138,8 +189,10 @@ class RSSReader:
             for future in as_completed(futures):
                 feed_url = futures[future]
                 try:
-                    feed_entries = future.result()
-                    entries.extend(feed_entries)
+                    feed_entries, pending = future.result()
+                    by_feed[feed_url] = feed_entries
+                    if pending is not None:
+                        self.pending_conditions.append(pending)
                     self.logger.info(
                         "RSS feed fetched: %s (%s entries)",
                         feed_url,
@@ -152,22 +205,82 @@ class RSSReader:
                         exc,
                     )
 
-        if self.max_items_per_run > 0 and len(entries) > self.max_items_per_run:
-            self.logger.info(
-                "RSS truncating entries %s → %s (max_items_per_run)",
-                len(entries),
-                self.max_items_per_run,
-            )
-            entries = entries[: self.max_items_per_run]
-
+        self._entries_by_feed = by_feed
+        entries = self._select_entries(by_feed)
+        self._selected_urls = {entry.url for entry in entries}
         self.logger.info(
-            "RSS fetch complete: feeds=%s entries=%s",
+            "RSS fetch complete: feeds=%s entries=%s pending_conditions=%s",
             len(self.feeds),
             len(entries),
+            len(self.pending_conditions),
         )
         return entries
 
-    def _fetch_feed(self, feed_url: str) -> list[RSSEntry]:
+    def commit_conditions(self) -> None:
+        """
+        Persist staged ETag / Last-Modified after entries were processed.
+
+        Skips feeds that still have unselected leftovers (max_items truncation)
+        so a later run can fetch them again instead of getting a silent 304.
+        """
+        if self.condition_store is None or not self.pending_conditions:
+            return
+        committed = 0
+        for pending in self.pending_conditions:
+            feed_entries = self._entries_by_feed.get(pending.feed_url) or []
+            leftovers = [entry for entry in feed_entries if entry.url not in self._selected_urls]
+            if leftovers:
+                self.logger.info(
+                    "RSS skip ETag commit for %s (%s leftover item(s))",
+                    pending.feed_url,
+                    len(leftovers),
+                )
+                continue
+            self.condition_store.set(
+                pending.feed_url,
+                etag=pending.etag,
+                last_modified=pending.last_modified,
+            )
+            committed += 1
+        self.logger.info("RSS committed %s feed condition(s)", committed)
+        self.pending_conditions = []
+
+    def _select_entries(self, by_feed: dict[str, list[RSSEntry]]) -> list[RSSEntry]:
+        """Newest-first within each feed, then round-robin across feed order."""
+        queues: list[list[RSSEntry]] = []
+        for feed_url in self.feeds:
+            items = list(by_feed.get(feed_url) or [])
+            items.sort(key=_entry_sort_key, reverse=True)
+            queues.append(items)
+
+        selected: list[RSSEntry] = []
+        limit = self.max_items_per_run
+        while queues and (limit <= 0 or len(selected) < limit):
+            progressed = False
+            next_queues: list[list[RSSEntry]] = []
+            for queue in queues:
+                if not queue:
+                    continue
+                if limit > 0 and len(selected) >= limit:
+                    next_queues.append(queue)
+                    continue
+                selected.append(queue.pop(0))
+                progressed = True
+                if queue:
+                    next_queues.append(queue)
+            queues = next_queues
+            if not progressed:
+                break
+
+        if limit > 0 and sum(len(v) for v in by_feed.values()) > len(selected):
+            self.logger.info(
+                "RSS selected %s entries via round-robin (max_items_per_run=%s)",
+                len(selected),
+                limit,
+            )
+        return selected
+
+    def _fetch_feed(self, feed_url: str) -> tuple[list[RSSEntry], PendingFeedCondition | None]:
         headers = {
             "User-Agent": self.user_agent,
             "Accept": (
@@ -181,8 +294,9 @@ class RSSReader:
             if last_modified:
                 headers["If-Modified-Since"] = last_modified
 
+        session = self._thread_session()
         try:
-            response = self._session.get(
+            response = session.get(
                 feed_url,
                 headers=headers,
                 timeout=self.timeout,
@@ -194,17 +308,17 @@ class RSSReader:
 
         if response.status_code == 304:
             self.logger.info("RSS feed not modified (304): %s", feed_url)
-            return []
+            return [], None
 
         if response.status_code >= 400:
             raise RuntimeError(f"HTTP status {response.status_code}")
 
-        if self.condition_store is not None:
-            self.condition_store.set(
-                feed_url,
-                etag=response.headers.get("ETag"),
-                last_modified=response.headers.get("Last-Modified"),
-            )
+        # Stage headers only — commit after pipeline finishes processing.
+        pending = PendingFeedCondition(
+            feed_url=feed_url,
+            etag=response.headers.get("ETag"),
+            last_modified=response.headers.get("Last-Modified"),
+        )
 
         parsed = feedparser.parse(response.content)
 
@@ -217,7 +331,7 @@ class RSSReader:
             entry = self._normalize_entry(item, feed_url)
             if entry is not None:
                 results.append(entry)
-        return results
+        return results, pending
 
     def _normalize_entry(self, item: Any, feed_url: str) -> RSSEntry | None:
         url = self._first_str(
@@ -265,3 +379,24 @@ class RSSReader:
             if text:
                 return text
         return ""
+
+
+def _entry_sort_key(entry: RSSEntry) -> tuple[float, str]:
+    """Sort key: parsed published timestamp (0 if unknown), then URL."""
+    stamp = 0.0
+    raw = (entry.published or "").strip()
+    if raw:
+        try:
+            parsed = parsedate_to_datetime(raw)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            stamp = parsed.timestamp()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            try:
+                parsed_iso = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if parsed_iso.tzinfo is None:
+                    parsed_iso = parsed_iso.replace(tzinfo=UTC)
+                stamp = parsed_iso.timestamp()
+            except ValueError:
+                stamp = 0.0
+    return stamp, entry.url or ""

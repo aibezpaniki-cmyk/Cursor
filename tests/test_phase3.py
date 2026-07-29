@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import requests_mock
 
@@ -54,8 +54,11 @@ class TelegramTypedErrorTests(unittest.TestCase):
             self.assertFalse(ctx.exception.retryable)
 
     def test_429_raises_rate_limit_with_retry_after(self) -> None:
-        client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
-        with requests_mock.Mocker() as mocker:
+        client = TelegramPublisher(bot_token="1:tok", channel_id="@ch", min_interval_seconds=0)
+        with (
+            requests_mock.Mocker() as mocker,
+            patch("taipu.clients.telegram_client.time.sleep", return_value=None),
+        ):
             mocker.post(
                 "https://api.telegram.org/bot1:tok/sendMessage",
                 status_code=429,
@@ -70,6 +73,7 @@ class TelegramTypedErrorTests(unittest.TestCase):
                 client.send_message("hello")
             self.assertTrue(ctx.exception.retryable)
             self.assertEqual(ctx.exception.retry_after, 7.0)
+            self.assertEqual(mocker.call_count, 3)
 
     def test_500_raises_transient(self) -> None:
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
@@ -106,7 +110,7 @@ class TelegramTypedErrorTests(unittest.TestCase):
                 client.send_message("hello")
 
     def test_long_message_split_into_multiple_posts(self) -> None:
-        client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
+        client = TelegramPublisher(bot_token="1:tok", channel_id="@ch", min_interval_seconds=0)
         text = ("paragraph\n\n" * 400).strip()
         self.assertGreater(len(text), TELEGRAM_TEXT_LIMIT)
         with requests_mock.Mocker() as mocker:

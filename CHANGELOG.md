@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Phase 3 follow-up: HTTPAdapter retries GET-only (no blind POST resend);
+  mid-message 429 sleeps and retries the same part; configurable
+  `telegram_min_interval_seconds` (default 3.0); ETag/Last-Modified committed
+  only after processing (and skipped when a feed still has leftovers);
+  deterministic newest-first + round-robin `max_items` selection;
+  `failed_permanent` blocks reclaim; RewriteCache key includes model +
+  prompt_version + TTL; thread-local RSS sessions; explicit sqlite close
+
 ### Added
 
 - Phase 3 network reliability: typed `PublishError` / `AuthError` / `RateLimitError` /

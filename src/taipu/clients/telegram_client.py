@@ -1,4 +1,4 @@
-"""Клиент Telegram Bot API с лимитами, троттлингом и типизированными ошибками."""
+"""Telegram Bot API client with limits, throttling, and typed errors."""
 
 from __future__ import annotations
 
@@ -18,12 +18,28 @@ logger = logging.getLogger(__name__)
 
 TELEGRAM_TEXT_LIMIT = 4096
 TELEGRAM_CAPTION_LIMIT = 1024
-_MIN_SEND_INTERVAL = 1.0
+DEFAULT_MIN_INTERVAL_SECONDS = 3.0
+_PART_RATE_LIMIT_RETRIES = 2
+
+# HTTPAdapter retries apply to safe/idempotent GET only.
+# POST (sendMessage / sendPhoto) must never be auto-retried: Telegram may have
+# already accepted the message. Queue-level claim + RetryManager is the only
+# send retry layer (publish_max_attempts, default 3).
+_GET_RETRY = Retry(
+    total=3,
+    connect=3,
+    read=3,
+    status=3,
+    backoff_factor=0.5,
+    status_forcelist=(500, 502, 503, 504),
+    allowed_methods=frozenset({"GET"}),
+    raise_on_status=False,
+)
 
 
 @dataclass(frozen=True)
 class SendResult:
-    """Результат успешной отправки (первое сообщение треда при разбиении)."""
+    """Successful send result (first message id when text is split)."""
 
     message_id: int
     chat_id: str
@@ -34,7 +50,7 @@ class SendResult:
 
 
 def split_telegram_text(text: str, limit: int = TELEGRAM_TEXT_LIMIT) -> list[str]:
-    """Разбить текст на части не длиннее ``limit`` (по абзацам/словам)."""
+    """Split text into chunks no longer than ``limit`` (paragraphs / words)."""
     if len(text) <= limit:
         return [text] if text else [""]
 
@@ -57,9 +73,14 @@ class TelegramPublisher:
     """
     Publish text and photos to a Telegram channel using Bot API.
 
-    Uses ``requests.Session`` + ``HTTPAdapter`` retries for 5xx, throttles to
-    ~1 message/second, splits text at 4096 / captions at 1024, and raises
-    typed ``PublishError`` subclasses instead of returning ``False``.
+    Uses ``requests.Session`` with GET-only HTTPAdapter retries, configurable
+    inter-message throttle (default 3s ≈ 20 msg/min per channel), splits text
+    at 4096 / captions at 1024, and raises typed ``PublishError`` subclasses.
+
+    Send retries: only the publication queue (``publish_max_attempts``, default
+    3). Adapter never retries POST. Mid-message 429 is handled inside the part
+    loop (sleep + retry the same part up to 2 times) so earlier parts are not
+    resent.
     """
 
     API_BASE = "https://api.telegram.org"
@@ -70,16 +91,18 @@ class TelegramPublisher:
         bot_token: str,
         channel_id: str,
         timeout: float | int = DEFAULT_TIMEOUT,
+        *,
+        min_interval_seconds: float = DEFAULT_MIN_INTERVAL_SECONDS,
     ) -> None:
         self.bot_token = bot_token.strip()
         self.channel_id = str(channel_id).strip()
         self.timeout = float(timeout)
+        self.min_interval_seconds = max(0.0, float(min_interval_seconds))
         self.base_url = f"{self.API_BASE}/bot{self.bot_token}"
         self._session = self._build_session()
         self._last_send_at = 0.0
         self.last_result: SendResult | None = None
 
-    # Back-compat alias used by some call sites / docs.
     @property
     def chat_id(self) -> str:
         return self.channel_id
@@ -90,25 +113,17 @@ class TelegramPublisher:
     @staticmethod
     def _build_session() -> requests.Session:
         session = requests.Session()
-        retry = Retry(
-            total=3,
-            connect=3,
-            read=3,
-            status=3,
-            backoff_factor=0.5,
-            status_forcelist=(500, 502, 503, 504),
-            allowed_methods=frozenset({"GET", "POST"}),
-            raise_on_status=False,
-        )
-        adapter = HTTPAdapter(max_retries=retry)
+        adapter = HTTPAdapter(max_retries=_GET_RETRY)
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session
 
     def _throttle(self) -> None:
+        if self.min_interval_seconds <= 0:
+            return
         elapsed = time.monotonic() - self._last_send_at
-        if elapsed < _MIN_SEND_INTERVAL:
-            time.sleep(_MIN_SEND_INTERVAL - elapsed)
+        if elapsed < self.min_interval_seconds:
+            time.sleep(self.min_interval_seconds - elapsed)
 
     def _mark_sent(self) -> None:
         self._last_send_at = time.monotonic()
@@ -155,8 +170,17 @@ class TelegramPublisher:
         return self._parse_response(response)
 
     def _parse_response(self, response: requests.Response) -> dict[str, Any]:
-        if response.status_code == 401:
-            raise AuthError("Telegram unauthorized (invalid bot token)")
+        # Auth failures before JSON body (or with empty/invalid body).
+        if response.status_code in (401, 403):
+            description = "Telegram unauthorized"
+            try:
+                body = response.json()
+                if isinstance(body, dict):
+                    description = str(body.get("description") or description)
+            except (ValueError, TypeError, requests.JSONDecodeError):
+                pass
+            raise AuthError(description)
+
         if response.status_code == 429:
             retry_after = 1.0
             try:
@@ -187,7 +211,7 @@ class TelegramPublisher:
                 params = data.get("parameters") or {}
                 retry_after = float(params.get("retry_after", 1) or 1)
                 raise RateLimitError(description, retry_after=retry_after)
-            if error_code in (401, 403) or response.status_code in (401, 403):
+            if error_code in (401, 403):
                 raise AuthError(description)
             if 400 <= response.status_code < 500 or (
                 isinstance(error_code, int) and 400 <= error_code < 500
@@ -199,6 +223,26 @@ class TelegramPublisher:
         if not isinstance(result, dict):
             raise TransientError("Telegram response missing result object")
         return result
+
+    def _post_json_with_part_retry(self, method: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """POST once; on 429 sleep(retry_after) and retry the same payload."""
+        attempts = 0
+        while True:
+            try:
+                return self._post_json(method, payload)
+            except RateLimitError as exc:
+                attempts += 1
+                if attempts > _PART_RATE_LIMIT_RETRIES:
+                    raise
+                wait = float(exc.retry_after or 1.0)
+                logger.warning(
+                    "Telegram 429 on %s; sleeping %.1fs then retrying same part " "(%s/%s)",
+                    method,
+                    wait,
+                    attempts,
+                    _PART_RATE_LIMIT_RETRIES,
+                )
+                time.sleep(max(0.0, wait))
 
     def send_message(
         self,
@@ -227,7 +271,7 @@ class TelegramPublisher:
             if last_id is not None and index > 0:
                 payload["reply_to_message_id"] = last_id
 
-            result = self._post_json("sendMessage", payload)
+            result = self._post_json_with_part_retry("sendMessage", payload)
             message_id = int(result["message_id"])
             if first_id is None:
                 first_id = message_id
@@ -255,18 +299,27 @@ class TelegramPublisher:
 
         caption_text = caption or ""
         inline_caption = caption_text if len(caption_text) <= TELEGRAM_CAPTION_LIMIT else ""
-        try:
-            with path.open("rb") as photo_file:
-                result = self._post_multipart(
-                    "sendPhoto",
-                    data={
-                        "chat_id": self.channel_id,
-                        "caption": inline_caption,
-                    },
-                    files={"photo": (path.name, photo_file)},
-                )
-        except OSError as exc:
-            raise TransientError(f"send_photo failed: cannot read {path}: {exc}") from exc
+
+        attempts = 0
+        while True:
+            try:
+                with path.open("rb") as photo_file:
+                    result = self._post_multipart(
+                        "sendPhoto",
+                        data={
+                            "chat_id": self.channel_id,
+                            "caption": inline_caption,
+                        },
+                        files={"photo": (path.name, photo_file)},
+                    )
+                break
+            except RateLimitError as exc:
+                attempts += 1
+                if attempts > _PART_RATE_LIMIT_RETRIES:
+                    raise
+                time.sleep(max(0.0, float(exc.retry_after or 1.0)))
+            except OSError as exc:
+                raise TransientError(f"send_photo failed: cannot read {path}: {exc}") from exc
 
         photo_id = int(result["message_id"])
         parts = 1
@@ -292,7 +345,7 @@ class TelegramPublisher:
 
         caption_text = caption or ""
         if len(caption_text) <= TELEGRAM_CAPTION_LIMIT:
-            result = self._post_json(
+            result = self._post_json_with_part_retry(
                 "sendPhoto",
                 {
                     "chat_id": self.channel_id,
@@ -306,7 +359,7 @@ class TelegramPublisher:
             logger.info("Telegram photo URL sent id=%s", message_id)
             return send_result
 
-        photo_result = self._post_json(
+        photo_result = self._post_json_with_part_retry(
             "sendPhoto",
             {
                 "chat_id": self.channel_id,

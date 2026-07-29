@@ -1,13 +1,13 @@
-"""Типизированные ошибки публикации."""
+"""Typed publication errors."""
 
 from __future__ import annotations
 
 
 class PublishError(Exception):
-    """Базовая ошибка публикации.
+    """Base publication error.
 
     Attributes:
-        retryable: можно ли повторить операцию.
+        retryable: whether the operation may be retried safely.
     """
 
     def __init__(self, message: str, *, retryable: bool = False) -> None:
@@ -16,14 +16,14 @@ class PublishError(Exception):
 
 
 class AuthError(PublishError):
-    """Ошибка авторизации (не retryable)."""
+    """Authentication / authorization failure (not retryable)."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, retryable=False)
 
 
 class RateLimitError(PublishError):
-    """Превышен лимит запросов (retryable)."""
+    """Rate limit exceeded (retryable)."""
 
     def __init__(self, message: str, *, retry_after: float | None = None) -> None:
         super().__init__(message, retryable=True)
@@ -31,7 +31,7 @@ class RateLimitError(PublishError):
 
 
 class TransientError(PublishError):
-    """Временная сетевая/серверная ошибка (retryable)."""
+    """Transient network / server failure (retryable)."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, retryable=True)
