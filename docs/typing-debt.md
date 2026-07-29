@@ -6,25 +6,25 @@ applicable).
 
 | Module | Phase to clear ``ignore_errors`` | Notes |
 |--------|----------------------------------|-------|
-| `tap.config` | **2** (cleared) | Secret masking, ai_provider validation |
-| `tap.database` | **2** (cleared) | Fail-closed `is_published`, `in_flight` status |
-| `tap.providers.*` | **2** (cleared) | `ai_provider` wiring, MockProvider |
-| `tap.utils` / `tap.utils.urls` | **2** (cleared, strict) | `normalize_url` |
-| `tap.clients.*` | 1 (done) | Strict already |
-| `tap.paths` | 1 (done) | Strict already |
-| `tap.logger` | 5 | RotatingFileHandler / single setup point |
-| `tap.main` | 5 | `Services` dataclass, CLI modes |
-| `tap.rss` | 3 | Conditional fetch, timeouts |
-| `tap.pipeline.*` | 3–5 | Publish idempotency starts in 2 (`publish.py` may clear early) |
-| `tap.publishers.*` | 3 | Typed errors / retries |
-| `tap.quality.*` | 4 | SimHash dedup |
-| `tap.parsers.*` | 3+ | Network reliability adjacent |
-| `tap.memory.*` | later | Not in current phase plan |
-| `tap.agents.*` | later | Not in current phase plan |
-| `tap.analytics.*` | later | Content Studio metrics deferred |
-| `tap.content_studio.*` | later | `ctr_heuristic_score` rename only if touched |
-| `tap.processor` | later | |
-| `tap.image` / `tap.rewrite` / `tap.scheduler` | later | Empty stubs |
+| `taipu.config` | **2** (cleared) | Secret masking, ai_provider validation |
+| `taipu.database` | **2** (cleared) | Fail-closed `is_published`, `in_flight` status |
+| `taipu.providers.*` | **2** (cleared) | `ai_provider` wiring, MockProvider |
+| `taipu.utils` / `taipu.utils.urls` | **2** (cleared, strict) | `normalize_url` |
+| `taipu.clients.*` | 1 (done) | Strict already |
+| `taipu.paths` | 1 (done) | Strict already |
+| `taipu.logger` | 5 | RotatingFileHandler / single setup point |
+| `taipu.main` | 5 | `Services` dataclass, CLI modes |
+| `taipu.rss` | 3 | Conditional fetch, timeouts |
+| `taipu.pipeline.*` | 3–5 | Publish idempotency starts in 2 (`publish.py` may clear early) |
+| `taipu.publishers.*` | 3 | Typed errors / retries |
+| `taipu.quality.*` | 4 | SimHash dedup |
+| `taipu.parsers.*` | 3+ | Network reliability adjacent |
+| `taipu.memory.*` | later | Not in current phase plan |
+| `taipu.agents.*` | later | Not in current phase plan |
+| `taipu.analytics.*` | later | Content Studio metrics deferred |
+| `taipu.content_studio.*` | later | `ctr_heuristic_score` rename only if touched |
+| `taipu.processor` | later | |
+| `taipu.image` / `taipu.rewrite` / `taipu.scheduler` | later | Empty stubs |
 
-Phase 2 removed ignore for: `tap.config`, `tap.database`, `tap.providers`,
-`tap.providers.*`; `tap.utils` / `tap.utils.urls` are under strict mypy.
+Phase 2 removed ignore for: `taipu.config`, `taipu.database`, `taipu.providers`,
+`taipu.providers.*`; `taipu.utils` / `taipu.utils.urls` are under strict mypy.

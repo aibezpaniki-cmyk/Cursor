@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock
 
-from tap.parsers.base_parser import ParsedArticle, ParserError
-from tap.parsers.cache import ParserCache
-from tap.parsers.html_parser import HtmlParser
-from tap.parsers.parser_manager import ParserManager
-from tap.parsers.research_manager import ResearchManager
+from taipu.parsers.base_parser import ParsedArticle, ParserError
+from taipu.parsers.cache import ParserCache
+from taipu.parsers.html_parser import HtmlParser
+from taipu.parsers.parser_manager import ParserManager
+from taipu.parsers.research_manager import ResearchManager
 
 
 class ParsedArticleTests(unittest.TestCase):

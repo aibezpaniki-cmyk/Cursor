@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import unittest
 
-from tap.content_studio import ContentManager
-from tap.content_studio.content_calendar import ContentCalendar
-from tap.content_studio.headline_generator import HeadlineGenerator
-from tap.content_studio.image_prompt_generator import SUPPORTED_ASPECT_RATIOS, ImagePromptGenerator
-from tap.content_studio.platform_adapter import STUDIO_PLATFORMS
-from tap.content_studio.seo_optimizer import SEOOptimizer
-from tap.processor import Publication
+from taipu.content_studio import ContentManager
+from taipu.content_studio.content_calendar import ContentCalendar
+from taipu.content_studio.headline_generator import HeadlineGenerator
+from taipu.content_studio.image_prompt_generator import (
+    SUPPORTED_ASPECT_RATIOS,
+    ImagePromptGenerator,
+)
+from taipu.content_studio.platform_adapter import STUDIO_PLATFORMS
+from taipu.content_studio.seo_optimizer import SEOOptimizer
+from taipu.processor import Publication
 
 
 def _publication() -> Publication:

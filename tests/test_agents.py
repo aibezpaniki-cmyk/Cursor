@@ -6,16 +6,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tap.agents.context import AgentContext
-from tap.agents.research import ResearchAgent, detect_language, extract_keywords
-from tap.agents.results import AgentReport, AgentResult
-from tap.agents.seo import slugify
-from tap.clients.telegram_client import TelegramPublisher
-from tap.database import Database
-from tap.processor import Publication
-from tap.providers.provider_manager import ProviderManager
-from tap.quality.duplicate_detector import DuplicateDetector
-from tap.quality.quality_checker import QualityChecker
+from taipu.agents.context import AgentContext
+from taipu.agents.research import ResearchAgent, detect_language, extract_keywords
+from taipu.agents.results import AgentReport, AgentResult
+from taipu.agents.seo import slugify
+from taipu.clients.telegram_client import TelegramPublisher
+from taipu.database import Database
+from taipu.processor import Publication
+from taipu.providers.provider_manager import ProviderManager
+from taipu.quality.duplicate_detector import DuplicateDetector
+from taipu.quality.quality_checker import QualityChecker
 
 
 class AgentHelpersTest(unittest.TestCase):

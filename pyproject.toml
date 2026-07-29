@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tap"
+name = "telegram-ai-publisher"
 version = "0.1.0"
 description = "RSS → AI rewrite → quality control → multi-platform publishing"
 readme = "README.md"
@@ -29,13 +29,15 @@ dev = [
 ]
 
 [project.scripts]
-tap = "tap.main:main"
+taipu = "taipu.main:main"
+# Deprecated alias: tappy/pytest-tap also ship a `tap` console script.
+tap = "taipu.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-tap = ["py.typed"]
+taipu = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -54,12 +56,12 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["tap"]
+known-first-party = ["taipu"]
 
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"
-packages = ["tap"]
+packages = ["taipu"]
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
@@ -68,40 +70,40 @@ show_error_codes = true
 # Strict typing for modules introduced/repackaged in Phase 1+.
 [[tool.mypy.overrides]]
 module = [
-    "tap.paths",
-    "tap.clients",
-    "tap.clients.*",
-    "tap.utils",
-    "tap.utils.*",
+    "taipu.paths",
+    "taipu.clients",
+    "taipu.clients.*",
+    "taipu.utils",
+    "taipu.utils.*",
 ]
 strict = true
 
 # Foundation code predates packaging; keep CI green and tighten per docs/typing-debt.md.
 [[tool.mypy.overrides]]
 module = [
-    "tap.agents",
-    "tap.agents.*",
-    "tap.analytics",
-    "tap.analytics.*",
-    "tap.content_studio",
-    "tap.content_studio.*",
-    "tap.memory",
-    "tap.memory.*",
-    "tap.parsers",
-    "tap.parsers.*",
-    "tap.pipeline",
-    "tap.pipeline.*",
-    "tap.publishers",
-    "tap.publishers.*",
-    "tap.quality",
-    "tap.quality.*",
-    "tap.image",
-    "tap.logger",
-    "tap.main",
-    "tap.processor",
-    "tap.rewrite",
-    "tap.rss",
-    "tap.scheduler",
+    "taipu.agents",
+    "taipu.agents.*",
+    "taipu.analytics",
+    "taipu.analytics.*",
+    "taipu.content_studio",
+    "taipu.content_studio.*",
+    "taipu.memory",
+    "taipu.memory.*",
+    "taipu.parsers",
+    "taipu.parsers.*",
+    "taipu.pipeline",
+    "taipu.pipeline.*",
+    "taipu.publishers",
+    "taipu.publishers.*",
+    "taipu.quality",
+    "taipu.quality.*",
+    "taipu.image",
+    "taipu.logger",
+    "taipu.main",
+    "taipu.processor",
+    "taipu.rewrite",
+    "taipu.rss",
+    "taipu.scheduler",
 ]
 ignore_errors = true
 
@@ -119,9 +121,9 @@ ignore_missing_imports = true
 [tool.coverage.run]
 branch = false
 omit = [
-    "src/tap/image.py",
-    "src/tap/rewrite.py",
-    "src/tap/scheduler.py",
+    "src/taipu/image.py",
+    "src/taipu/rewrite.py",
+    "src/taipu/scheduler.py",
 ]
 
 [tool.coverage.report]

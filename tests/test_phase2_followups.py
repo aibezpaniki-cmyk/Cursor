@@ -10,15 +10,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from tap.database import Database
-from tap.pipeline.base import PipelineContext
-from tap.pipeline.normalize import NormalizeStage
-from tap.pipeline.publish import PublishStage, format_telegram_message
-from tap.processor import Publication
-from tap.quality.duplicate_detector import DuplicateDetector
-from tap.quality.quality_checker import QualityChecker, QualityReport
-from tap.rss import RSSEntry
-from tap.utils.urls import normalize_url
+from taipu.database import Database
+from taipu.pipeline.base import PipelineContext
+from taipu.pipeline.normalize import NormalizeStage
+from taipu.pipeline.publish import PublishStage, format_telegram_message
+from taipu.processor import Publication
+from taipu.quality.duplicate_detector import DuplicateDetector
+from taipu.quality.quality_checker import QualityChecker, QualityReport
+from taipu.rss import RSSEntry
+from taipu.utils.urls import normalize_url
 
 
 class InFlightTTLTests(unittest.TestCase):
@@ -117,9 +117,9 @@ class DedupKeyVsPublishUrlTests(unittest.TestCase):
 
 class LazyProjectRootTests(unittest.TestCase):
     def test_import_database_does_not_resolve_project_root(self) -> None:
-        import tap.database as db_mod
+        import taipu.database as db_mod
 
-        with patch("tap.paths.resolve_project_root", side_effect=FileNotFoundError("no root")):
+        with patch("taipu.paths.resolve_project_root", side_effect=FileNotFoundError("no root")):
             # Re-executing the module must not call resolve_project_root.
             importlib.reload(db_mod)
         self.assertTrue(hasattr(db_mod, "Database"))
@@ -214,7 +214,7 @@ class InflightPublishFollowupTests(unittest.TestCase):
 
 class SecretMaskEllipsisTests(unittest.TestCase):
     def test_mask_uses_unicode_ellipsis(self) -> None:
-        from tap.config import Config
+        from taipu.config import Config
 
         masked = Config._mask_secret("abcdefghijklmnop")
         self.assertEqual(masked, "abcd\u2026")
@@ -245,7 +245,7 @@ class CoverageBoostTests(unittest.TestCase):
     def test_config_ttl_default_and_as_dict(self) -> None:
         import json
 
-        from tap.config import Config
+        from taipu.config import Config
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "c.json"
@@ -272,7 +272,7 @@ class CoverageBoostTests(unittest.TestCase):
             self.assertTrue(db.is_published("http://example.com/z/"))
 
     def test_mask_short_secret(self) -> None:
-        from tap.config import Config
+        from taipu.config import Config
 
         self.assertEqual(Config._mask_secret(""), "")
         self.assertEqual(Config._mask_secret("abcd"), "***")
@@ -280,14 +280,14 @@ class CoverageBoostTests(unittest.TestCase):
 
 class ExtraCoverageTests(unittest.TestCase):
     def test_similarity_helpers(self) -> None:
-        from tap.quality.similarity import is_similar, similarity_ratio, uniqueness_percent
+        from taipu.quality.similarity import is_similar, similarity_ratio, uniqueness_percent
 
         self.assertGreater(similarity_ratio("hello world", "hello world"), 0.9)
         self.assertTrue(is_similar("abc def ghi", "abc def ghi", threshold=0.5))
         self.assertGreaterEqual(uniqueness_percent("one", "two three four"), 0.0)
 
     def test_validation_stage_skips_published(self) -> None:
-        from tap.pipeline.validation import ValidationStage
+        from taipu.pipeline.validation import ValidationStage
 
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "v.db")
@@ -318,7 +318,7 @@ class ExtraCoverageTests(unittest.TestCase):
             self.assertEqual(context.stats["skipped"], 1)
 
     def test_prompt_manager_render(self) -> None:
-        from tap.providers.prompt_manager import PromptManager
+        from taipu.providers.prompt_manager import PromptManager
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -331,8 +331,8 @@ class ExtraCoverageTests(unittest.TestCase):
             self.assertEqual(rendered, "Hi A: B")
 
     def test_provider_manager_mock_rewrite(self) -> None:
-        from tap.providers.prompt_manager import PromptManager
-        from tap.providers.provider_manager import ProviderManager
+        from taipu.providers.prompt_manager import PromptManager
+        from taipu.providers.provider_manager import ProviderManager
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -359,7 +359,7 @@ class TinyCoverageTests(unittest.TestCase):
         self.assertEqual(normalize_url("example.com/path/"), "https://example.com/path")
 
     def test_rss_entry_to_dict_roundtrip_fields(self) -> None:
-        from tap.rss import RSSEntry
+        from taipu.rss import RSSEntry
 
         entry = RSSEntry(
             title="t",
@@ -381,7 +381,7 @@ class TinyCoverageTests(unittest.TestCase):
             self.assertTrue(is_dup)
 
     def test_telegram_client_url_builder(self) -> None:
-        from tap.clients.telegram_client import TelegramPublisher
+        from taipu.clients.telegram_client import TelegramPublisher
 
         client = TelegramPublisher(bot_token="1:token", channel_id="@ch")
         self.assertIn("1:token", client._url("getMe"))
@@ -403,7 +403,7 @@ class TelegramClientCoverageTests(unittest.TestCase):
     def test_send_message_success(self) -> None:
         import requests_mock
 
-        from tap.clients.telegram_client import TelegramPublisher
+        from taipu.clients.telegram_client import TelegramPublisher
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with requests_mock.Mocker() as mocker:
@@ -416,7 +416,7 @@ class TelegramClientCoverageTests(unittest.TestCase):
     def test_send_message_http_error(self) -> None:
         import requests_mock
 
-        from tap.clients.telegram_client import TelegramPublisher
+        from taipu.clients.telegram_client import TelegramPublisher
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with requests_mock.Mocker() as mocker:
@@ -432,7 +432,7 @@ class LastMileCoverageTests(unittest.TestCase):
     def test_send_photo_invalid_json(self) -> None:
         import requests_mock
 
-        from tap.clients.telegram_client import TelegramPublisher
+        from taipu.clients.telegram_client import TelegramPublisher
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with tempfile.TemporaryDirectory() as tmp:
@@ -447,7 +447,7 @@ class LastMileCoverageTests(unittest.TestCase):
                 self.assertFalse(client.send_photo(str(image), caption="c"))
 
     def test_paths_getattr_project_root(self) -> None:
-        import tap.paths as paths_mod
+        import taipu.paths as paths_mod
 
         root = paths_mod.PROJECT_ROOT
         self.assertTrue((root / "pyproject.toml").exists())
@@ -457,7 +457,7 @@ class OneMoreLineTests(unittest.TestCase):
     def test_healthcheck_success(self) -> None:
         import requests_mock
 
-        from tap.clients.telegram_client import TelegramPublisher
+        from taipu.clients.telegram_client import TelegramPublisher
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with requests_mock.Mocker() as mocker:
