@@ -3,6 +3,7 @@
 ```python
 from pipeline.base import PipelineContext, PipelineStage
 
+
 class TranslateStage(PipelineStage):
     name = "translate"
 

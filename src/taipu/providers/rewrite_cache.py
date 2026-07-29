@@ -163,3 +163,6 @@ class RewriteCache:
             connection.commit()
         finally:
             connection.close()
+
+    def close(self) -> None:
+        """Idempotent; no persistent connection (per-operation SQLite)."""

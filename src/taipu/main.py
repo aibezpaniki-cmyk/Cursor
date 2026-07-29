@@ -26,7 +26,16 @@ from taipu.providers.provider_manager import ProviderManager
 from taipu.publishers import PublisherManager
 from taipu.quality.duplicate_detector import DuplicateDetector
 from taipu.quality.quality_checker import QualityChecker
+from taipu.rss import FeedConditionStore, RSSReader
 from taipu.shutdown import install_signal_handlers, shutdown_is_requested, wait_interruptible
+
+
+class BootstrapError(Exception):
+    """Raised when :func:`build_runtime` cannot finish service bootstrap."""
+
+    def __init__(self, message: str, *, exit_code: int = 1) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -80,23 +89,24 @@ class Services:
     instead of rebuilding it. This matters for two reasons:
 
     1. Resource lifetime: ``TelegramPublisher`` owns a ``requests.Session``
-       (connection pool); ``Database`` / ``DuplicateDetector`` /
-       ``MemoryManager`` / ``PublisherManager`` open short-lived SQLite
-       connections per operation. Rebuilding all of this every cycle without
-       ever calling ``close()`` accumulates unclosed sockets over a long
-       ``--loop`` run.
+       (connection pool); ``RSSReader`` owns a thread pool and per-worker HTTP
+       sessions. Rebuilding these every ``--loop`` cycle without ever calling
+       ``close()`` accumulates unclosed sockets over a long run.
     2. Correctness: ``TelegramPublisher._last_send_at`` (the 3s inter-message
        throttle) must survive across cycles. Recreating the client every
        cycle resets that timestamp to 0, defeating the throttle right at the
        start of each cycle and risking Telegram 429s.
 
+    Components that intentionally need **no** ``close()`` (they open a fresh
+    SQLite connection per operation and release it in a ``finally`` block):
+    ``Database``, ``DuplicateDetector``, ``MemoryManager``, ``PublisherManager``,
+    ``FeedConditionStore``, ``QualityChecker``, ``ProviderManager`` (except its
+    ``rewrite_cache``), ``ResearchManager``, ``ContentManager``.
+
     Config is intentionally **not** re-read between ``--loop`` cycles: it is
     loaded once in ``main()`` before ``build_runtime`` is called, and every
     service below is constructed from that one snapshot. Picking up
-    config.json edits (new RSS feeds, provider keys, publisher toggles, ...)
-    requires restarting the process (e.g. ``docker restart`` / systemd
-    restart). This is a deliberate simplification — hot-reloading individual
-    services when specific config keys change is not implemented.
+    config.json edits requires restarting the process.
 
     Call :meth:`close` exactly once when the process is shutting down
     (normal or via an exception); it is idempotent if called again.
@@ -112,10 +122,24 @@ class Services:
     memory_manager: MemoryManager
     publisher_manager: PublisherManager
     content_manager: ContentManager
+    feed_condition_store: FeedConditionStore
+    rss_reader: RSSReader
     _closed: bool = field(default=False, init=False, repr=False)
 
+    def rss_reader_factory(self) -> RSSReader:
+        """Return the process-wide reader; per-run state resets in :meth:`fetch`."""
+        return self.rss_reader
+
+    def rss_extras(self, config: Config, root: Path) -> dict[str, Any]:
+        return {
+            "feed_cache_path": str(root / "data" / "feed_cache.db"),
+            "rss_timeout": config.rss_timeout,
+            "rss_max_workers": config.rss_max_workers,
+            "rss_reader_factory": self.rss_reader_factory,
+        }
+
     def close(self) -> None:
-        """Release owned network resources (currently: the Telegram HTTP session)."""
+        """Release owned network resources (Telegram + RSS HTTP sessions)."""
         if self._closed:
             return
         self._closed = True
@@ -123,6 +147,16 @@ class Services:
             self.publisher.close()
         except Exception:  # noqa: BLE001
             self.logger.exception("Services.close: failed to close Telegram session")
+        try:
+            self.rss_reader.close()
+        except Exception:  # noqa: BLE001
+            self.logger.exception("Services.close: failed to close RSS reader")
+        cache = self.provider_manager.rewrite_cache
+        if cache is not None:
+            try:
+                cache.close()
+            except Exception:  # noqa: BLE001
+                self.logger.exception("Services.close: failed to close rewrite cache")
         self.logger.info("Services: closed")
 
 
@@ -131,108 +165,120 @@ def build_runtime(
     analytics: AnalyticsService,
     *,
     root: Path,
-) -> Services | int:
+) -> Services:
     """
     Shared service bootstrap for pipeline and agents.
 
-    Returns a :class:`Services` instance on success, or an int exit code on
-    failure. Call once per process; see :class:`Services` for lifetime notes.
+    Call once per process; see :class:`Services` for lifetime notes.
+    Raises :class:`BootstrapError` on failure (partially constructed
+    network resources are released via an internal :class:`contextlib.ExitStack`).
     """
-    logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
-    logger.info("Starting telegram-ai-publisher")
-    logger.debug("Config loaded: %s", config.as_dict())
+    with contextlib.ExitStack() as stack:
+        logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
+        logger.info("Starting telegram-ai-publisher")
+        logger.debug("Config loaded: %s", config.as_dict())
 
-    db_path = root / "data" / "publisher.db"
-    database = Database(
-        db_path,
-        in_flight_ttl_minutes=config.in_flight_ttl_minutes,
-    )
-    if not database.initialize():
-        logger.error("Database initialization failed.")
-        return 1
-    logger.info("Publications in database: %s", database.count_publications())
+        db_path = root / "data" / "publisher.db"
+        database = Database(
+            db_path,
+            in_flight_ttl_minutes=config.in_flight_ttl_minutes,
+        )
+        if not database.initialize():
+            raise BootstrapError("Database initialization failed.")
+        logger.info("Publications in database: %s", database.count_publications())
 
-    if not analytics.initialize():
-        logger.error("Analytics initialization failed.")
-        return 1
+        if not analytics.initialize():
+            raise BootstrapError("Analytics initialization failed.")
 
-    duplicate_detector = DuplicateDetector(
-        db_path=db_path,
-        duplicate_threshold=config.duplicate_threshold,
-    )
-    if not duplicate_detector.initialize():
-        logger.error("DuplicateDetector initialization failed.")
-        return 1
+        duplicate_detector = DuplicateDetector(
+            db_path=db_path,
+            duplicate_threshold=config.duplicate_threshold,
+        )
+        if not duplicate_detector.initialize():
+            raise BootstrapError("DuplicateDetector initialization failed.")
 
-    quality_checker = QualityChecker(
-        duplicate_detector=duplicate_detector,
-        minimum_quality_score=config.minimum_quality_score,
-        forbidden_words=config.forbidden_words,
-    )
+        quality_checker = QualityChecker(
+            duplicate_detector=duplicate_detector,
+            minimum_quality_score=config.minimum_quality_score,
+            forbidden_words=config.forbidden_words,
+        )
 
-    publisher = TelegramPublisher(
-        bot_token=config.bot_token,
-        channel_id=config.channel_id,
-        min_interval_seconds=config.telegram_min_interval_seconds,
-    )
-    publisher_manager = PublisherManager(
-        publishers_config=config.publishers,
-        bot_token=config.bot_token,
-        channel_id=config.channel_id,
-        telegram_client=publisher,
-        queue_db_path=root / "data" / "queue.db",
-        max_attempts=config.publish_max_attempts,
-        base_delay_seconds=config.publish_retry_base_delay,
-        max_total_attempts=config.publish_max_total_attempts,
-    )
-    if not publisher_manager.initialize():
-        logger.error("PublisherManager initialization failed.")
-        return 1
-    analytics.attach_publishers(publisher_manager)
+        publisher = TelegramPublisher(
+            bot_token=config.bot_token,
+            channel_id=config.channel_id,
+            min_interval_seconds=config.telegram_min_interval_seconds,
+        )
+        stack.callback(publisher.close)
 
-    provider_manager = ProviderManager(
-        ai_providers=config.ai_providers,
-        ai_provider=config.ai_provider,
-        prompts_dir=root / "prompts",
-        max_input_chars=config.max_input_chars,
-        max_llm_calls_per_run=config.max_llm_calls_per_run,
-        cache_db_path=root / "data" / "rewrite_cache.db",
-        rewrite_cache_ttl_hours=config.rewrite_cache_ttl_hours,
-    )
-    parser_manager = ParserManager(
-        firecrawl=config.firecrawl,
-        scrapecreators=config.scrapecreators,
-        html=config.html_parser,
-        cache_dir=root / "cache",
-    )
-    research_manager = ResearchManager(parser_manager)
-    memory_manager = MemoryManager(db_path=root / "data" / "memory.db")
-    if not memory_manager.initialize():
-        logger.error("MemoryManager initialization failed.")
-        return 1
-    analytics.attach_memory(memory_manager)
+        publisher_manager = PublisherManager(
+            publishers_config=config.publishers,
+            bot_token=config.bot_token,
+            channel_id=config.channel_id,
+            telegram_client=publisher,
+            queue_db_path=root / "data" / "queue.db",
+            max_attempts=config.publish_max_attempts,
+            base_delay_seconds=config.publish_retry_base_delay,
+            max_total_attempts=config.publish_max_total_attempts,
+        )
+        if not publisher_manager.initialize():
+            raise BootstrapError("PublisherManager initialization failed.")
+        analytics.attach_publishers(publisher_manager)
 
-    studio_cfg = dict(config.content_studio or {})
-    studio_enabled = bool(config.enable_content_studio and studio_cfg.get("enabled", True))
-    content_manager = ContentManager(
-        enabled=studio_enabled,
-        platforms=studio_cfg.get("platforms") or None,
-        calendar_frequency=str(studio_cfg.get("calendar_frequency") or "standard"),
-    )
-    analytics.attach_content_studio(content_manager)
+        provider_manager = ProviderManager(
+            ai_providers=config.ai_providers,
+            ai_provider=config.ai_provider,
+            prompts_dir=root / "prompts",
+            max_input_chars=config.max_input_chars,
+            max_llm_calls_per_run=config.max_llm_calls_per_run,
+            cache_db_path=root / "data" / "rewrite_cache.db",
+            rewrite_cache_ttl_hours=config.rewrite_cache_ttl_hours,
+        )
+        parser_manager = ParserManager(
+            firecrawl=config.firecrawl,
+            scrapecreators=config.scrapecreators,
+            html=config.html_parser,
+            cache_dir=root / "cache",
+        )
+        research_manager = ResearchManager(parser_manager)
+        memory_manager = MemoryManager(db_path=root / "data" / "memory.db")
+        if not memory_manager.initialize():
+            raise BootstrapError("MemoryManager initialization failed.")
+        analytics.attach_memory(memory_manager)
 
-    return Services(
-        logger=logger,
-        database=database,
-        duplicate_detector=duplicate_detector,
-        quality_checker=quality_checker,
-        publisher=publisher,
-        provider_manager=provider_manager,
-        research_manager=research_manager,
-        memory_manager=memory_manager,
-        publisher_manager=publisher_manager,
-        content_manager=content_manager,
-    )
+        feed_condition_store = FeedConditionStore(root / "data" / "feed_cache.db")
+        rss_reader = RSSReader(
+            config.rss_feeds,
+            timeout=config.rss_timeout,
+            max_workers=config.rss_max_workers,
+            max_items_per_run=config.max_items_per_run,
+            condition_store=feed_condition_store,
+        )
+        stack.callback(rss_reader.close)
+
+        studio_cfg = dict(config.content_studio or {})
+        studio_enabled = bool(config.enable_content_studio and studio_cfg.get("enabled", True))
+        content_manager = ContentManager(
+            enabled=studio_enabled,
+            platforms=studio_cfg.get("platforms") or None,
+            calendar_frequency=str(studio_cfg.get("calendar_frequency") or "standard"),
+        )
+        analytics.attach_content_studio(content_manager)
+
+        stack.pop_all()
+        return Services(
+            logger=logger,
+            database=database,
+            duplicate_detector=duplicate_detector,
+            quality_checker=quality_checker,
+            publisher=publisher,
+            provider_manager=provider_manager,
+            research_manager=research_manager,
+            memory_manager=memory_manager,
+            publisher_manager=publisher_manager,
+            content_manager=content_manager,
+            feed_condition_store=feed_condition_store,
+            rss_reader=rss_reader,
+        )
 
 
 def run_stats(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
@@ -267,11 +313,7 @@ def run_pipeline(
         minimum_quality_score=config.minimum_quality_score,
         duplicate_threshold=config.duplicate_threshold,
         forbidden_words=config.forbidden_words,
-        extras={
-            "feed_cache_path": str(root / "data" / "feed_cache.db"),
-            "rss_timeout": config.rss_timeout,
-            "rss_max_workers": config.rss_max_workers,
-        },
+        extras=services.rss_extras(config, root),
     )
     stats = PipelineManager(context).run()
     snapshot = analytics.update_report(run_stats=stats)
@@ -304,11 +346,7 @@ def run_agents(
         minimum_quality_score=config.minimum_quality_score,
         duplicate_threshold=config.duplicate_threshold,
         forbidden_words=config.forbidden_words,
-        extras={
-            "feed_cache_path": str(root / "data" / "feed_cache.db"),
-            "rss_timeout": config.rss_timeout,
-            "rss_max_workers": config.rss_max_workers,
-        },
+        extras=services.rss_extras(config, root),
     )
     report = AgentManager(context).run()
     stats = report.stats
@@ -421,9 +459,12 @@ def main(argv: list[str] | None = None) -> int:
         return run_stats(config, analytics, root=root)
 
     # Built once for the whole process lifetime — see Services docstring.
-    services = build_runtime(config, analytics, root=root)
-    if isinstance(services, int):
-        return services
+    try:
+        services = build_runtime(config, analytics, root=root)
+    except BootstrapError as exc:
+        logger = setup_logger(log_level=config.log_level, log_dir=log_dir)
+        logger.error("%s", exc)
+        return exc.exit_code
 
     try:
 

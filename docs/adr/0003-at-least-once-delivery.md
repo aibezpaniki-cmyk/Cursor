@@ -46,3 +46,16 @@ any confirmation probe is almost always a false negative.
 - HTTPAdapter retries remain GET-only; the queue is the only POST retry layer.
 - Lifetime `total_attempts` / `max_total_attempts` caps manual `drain_retries`
   loops.
+
+## Cooperative shutdown (SIGINT / SIGTERM)
+
+When the process runs in `--loop` (or a single long run), the first SIGINT or
+SIGTERM sets a cooperative shutdown flag so the current pipeline item and queue
+job can finish before exit. A **second** signal within 10 seconds forces an
+immediate exit (code 130).
+
+If a second signal arrives **after** that 10-second window has elapsed, it is
+treated as a **fresh first signal**: it restarts the grace window but does
+**not** force an immediate exit. This is deliberate — an accidental double
+Ctrl+C minutes apart should not kill a process that is already shutting down
+cleanly or sitting idle between cycles.
