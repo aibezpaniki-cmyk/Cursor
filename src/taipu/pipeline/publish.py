@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from taipu.clients.telegram_client import SendResult
+from taipu.errors import PublishError, RateLimitError
 from taipu.pipeline.base import PipelineContext, PipelineStage
+from taipu.processor import Publication
 from taipu.utils.urls import normalize_url
 
 
@@ -73,6 +76,8 @@ class PublishStage(PipelineStage):
 
         success = False
         notes = publication.metadata.get("summary", publication.published)
+        message_id: int | None = None
+        chat_id: str | None = None
         try:
             if context.publisher_manager is not None:
                 results = context.publisher_manager.publish(publication)
@@ -86,11 +91,44 @@ class PublishStage(PipelineStage):
                         item.platform for item in results if item.status == "published"
                     ]
                     notes = f"platforms={','.join(published_platforms)}"
+                    for item in results:
+                        if item.platform == "telegram" and item.message_id is not None:
+                            message_id = item.message_id
+                            chat_id = item.chat_id
+                            break
             else:
                 message = format_telegram_message(publication)
-                success = bool(context.publisher.send_message(message))
+                send_result = context.publisher.send_message(message)
+                success = bool(send_result)
+                if isinstance(send_result, SendResult):
+                    message_id = send_result.message_id
+                    chat_id = send_result.chat_id
+                    notes = f"telegram message_id={message_id}"
                 if not success:
                     notes = "telegram send_message failed"
+        except PublishError as exc:
+            retry_note = str(exc)
+            if isinstance(exc, RateLimitError) and exc.retry_after is not None:
+                retry_note = f"{exc}; retry_after={exc.retry_after}"
+            try:
+                context.database.finalize_publication(
+                    url=url_key,
+                    status="failed",
+                    notes=f"publish error: {retry_note}"[:500],
+                )
+            except Exception as finalize_exc:  # noqa: BLE001
+                self.logger.exception(
+                    "PublishStage: failed to mark failed after PublishError (%s)",
+                    finalize_exc,
+                )
+            context.stats["errors"] += 1
+            self.logger.error(
+                "PublishStage: publish error for %s retryable=%s (%s)",
+                url_key,
+                exc.retryable,
+                exc,
+            )
+            return context
         except Exception:
             try:
                 context.database.finalize_publication(
@@ -111,6 +149,8 @@ class PublishStage(PipelineStage):
                     url=url_key,
                     status="published",
                     notes=str(notes or ""),
+                    message_id=message_id,
+                    chat_id=chat_id,
                 )
             except Exception as finalize_exc:  # noqa: BLE001
                 self.logger.exception(
@@ -124,6 +164,8 @@ class PublishStage(PipelineStage):
                         url=url_key,
                         status="published",
                         notes=f"sent_finalize_recovery: {finalize_exc}"[:500],
+                        message_id=message_id,
+                        chat_id=chat_id,
                     )
                 except Exception as recovery_exc:  # noqa: BLE001
                     self.logger.exception(
@@ -142,9 +184,10 @@ class PublishStage(PipelineStage):
             if saved and stored:
                 context.stats["published"] += 1
                 self.logger.info(
-                    "PublishStage: published %s (history=%s)",
+                    "PublishStage: published %s (history=%s message_id=%s)",
                     url_key,
                     remembered,
+                    message_id,
                 )
             else:
                 context.stats["errors"] += 1
@@ -213,7 +256,7 @@ class PublishStage(PipelineStage):
         )
 
 
-def format_telegram_message(publication) -> str:
+def format_telegram_message(publication: Publication) -> str:
     """Build the Telegram message body from a publication."""
     title = publication.title or ""
     text = (publication.text or "").strip()

@@ -10,6 +10,12 @@
   "enable_publish": true,
   "minimum_quality_score": 70,
   "duplicate_threshold": 0.9,
+  "in_flight_ttl_minutes": 30,
+  "max_items_per_run": 10,
+  "max_input_chars": 8000,
+  "max_llm_calls_per_run": 20,
+  "rss_timeout": 30,
+  "rss_max_workers": 5,
   "forbidden_words": [],
   "RSS_FEEDS": [
     "https://example.com/rss.xml"

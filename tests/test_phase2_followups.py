@@ -417,6 +417,7 @@ class TelegramClientCoverageTests(unittest.TestCase):
         import requests_mock
 
         from taipu.clients.telegram_client import TelegramPublisher
+        from taipu.errors import PublishError
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with requests_mock.Mocker() as mocker:
@@ -425,7 +426,8 @@ class TelegramClientCoverageTests(unittest.TestCase):
                 json={"ok": False, "description": "fail", "error_code": 400},
                 status_code=400,
             )
-            self.assertFalse(client.send_message("hello"))
+            with self.assertRaises(PublishError):
+                client.send_message("hello")
 
 
 class LastMileCoverageTests(unittest.TestCase):
@@ -433,6 +435,7 @@ class LastMileCoverageTests(unittest.TestCase):
         import requests_mock
 
         from taipu.clients.telegram_client import TelegramPublisher
+        from taipu.errors import TransientError
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
         with tempfile.TemporaryDirectory() as tmp:
@@ -444,7 +447,8 @@ class LastMileCoverageTests(unittest.TestCase):
                     text="not-json",
                     status_code=200,
                 )
-                self.assertFalse(client.send_photo(str(image), caption="c"))
+                with self.assertRaises(TransientError):
+                    client.send_photo(str(image), caption="c")
 
     def test_paths_getattr_project_root(self) -> None:
         import taipu.paths as paths_mod

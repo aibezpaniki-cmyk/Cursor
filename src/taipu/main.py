@@ -119,6 +119,9 @@ def build_runtime(
         ai_providers=config.ai_providers,
         ai_provider=config.ai_provider,
         prompts_dir=root / "prompts",
+        max_input_chars=config.max_input_chars,
+        max_llm_calls_per_run=config.max_llm_calls_per_run,
+        cache_db_path=root / "data" / "rewrite_cache.db",
     )
     parser_manager = ParserManager(
         firecrawl=config.firecrawl,
@@ -194,6 +197,7 @@ def run_pipeline(config: Config, analytics: AnalyticsService, *, root: Path) -> 
         publisher_manager=publisher_manager,
         content_manager=content_manager,
         rss_feeds=config.rss_feeds,
+        max_items_per_run=config.max_items_per_run,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
         enable_summary=config.enable_summary,
@@ -201,6 +205,11 @@ def run_pipeline(config: Config, analytics: AnalyticsService, *, root: Path) -> 
         minimum_quality_score=config.minimum_quality_score,
         duplicate_threshold=config.duplicate_threshold,
         forbidden_words=config.forbidden_words,
+        extras={
+            "feed_cache_path": str(root / "data" / "feed_cache.db"),
+            "rss_timeout": config.rss_timeout,
+            "rss_max_workers": config.rss_max_workers,
+        },
     )
     stats = PipelineManager(context).run()
     snapshot = analytics.update_report(run_stats=stats)
@@ -239,6 +248,7 @@ def run_agents(config: Config, analytics: AnalyticsService, *, root: Path) -> in
         publisher_manager=publisher_manager,
         content_manager=content_manager,
         rss_feeds=config.rss_feeds,
+        max_items_per_run=config.max_items_per_run,
         enable_rewrite=config.enable_rewrite,
         enable_title=config.enable_title,
         enable_summary=config.enable_summary,
@@ -246,6 +256,11 @@ def run_agents(config: Config, analytics: AnalyticsService, *, root: Path) -> in
         minimum_quality_score=config.minimum_quality_score,
         duplicate_threshold=config.duplicate_threshold,
         forbidden_words=config.forbidden_words,
+        extras={
+            "feed_cache_path": str(root / "data" / "feed_cache.db"),
+            "rss_timeout": config.rss_timeout,
+            "rss_max_workers": config.rss_max_workers,
+        },
     )
     report = AgentManager(context).run()
     stats = report.stats

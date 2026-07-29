@@ -48,6 +48,7 @@ class PipelineManager:
     def run(self) -> dict[str, int]:
         """Execute the full pipeline and return aggregated stats."""
         self.logger.info("PipelineManager: starting content pipeline")
+        self.context.provider_manager.reset_run_budget()
         try:
             self.collect_stage.run(self.context)
         except Exception as exc:  # noqa: BLE001

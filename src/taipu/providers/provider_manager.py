@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +14,7 @@ from taipu.providers.hydra_provider import HydraProvider
 from taipu.providers.mock_provider import MockProvider
 from taipu.providers.openrouter_provider import OpenRouterProvider
 from taipu.providers.prompt_manager import PromptManager, PromptNotFoundError
+from taipu.providers.rewrite_cache import RewriteCache
 from taipu.providers.settings import ProviderConfig
 
 if TYPE_CHECKING:
@@ -33,11 +35,18 @@ class ProviderManager:
 
     When ``ai_provider`` is a specific name (including ``mock``), only that
     provider is used.
+
+    Budget controls:
+    - ``max_input_chars`` truncates content fed into prompts
+    - ``max_llm_calls_per_run`` caps live provider calls per run
+    - ``RewriteCache`` (sha256 of prompt+content) skips repeat LLM work
     """
 
     CHAIN = ("openrouter", "hydra", "huggingface")
     DEFAULT_PROMPT = "telegram"
     DEFAULT_MODE = "auto"
+    DEFAULT_MAX_INPUT_CHARS = 8000
+    DEFAULT_MAX_LLM_CALLS = 20
 
     def __init__(
         self,
@@ -45,15 +54,43 @@ class ProviderManager:
         prompts_dir: str | Path | None = None,
         prompt_manager: PromptManager | None = None,
         ai_provider: str = DEFAULT_MODE,
+        *,
+        max_input_chars: int = DEFAULT_MAX_INPUT_CHARS,
+        max_llm_calls_per_run: int = DEFAULT_MAX_LLM_CALLS,
+        rewrite_cache: RewriteCache | None = None,
+        cache_db_path: str | Path | None = None,
     ) -> None:
         self.logger = get_logger()
         self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
         self.ai_provider = (ai_provider or self.DEFAULT_MODE).strip().lower() or self.DEFAULT_MODE
         self.prompt_manager = prompt_manager or PromptManager(prompts_dir)
+        self.max_input_chars = max(1, int(max_input_chars or self.DEFAULT_MAX_INPUT_CHARS))
+        self.max_llm_calls_per_run = max(
+            0,
+            int(
+                max_llm_calls_per_run
+                if max_llm_calls_per_run is not None
+                else self.DEFAULT_MAX_LLM_CALLS
+            ),
+        )
+        self.rewrite_cache: RewriteCache | None
+        if rewrite_cache is not None:
+            self.rewrite_cache = rewrite_cache
+        elif cache_db_path is not None:
+            self.rewrite_cache = RewriteCache(cache_db_path)
+        else:
+            self.rewrite_cache = None
         self._providers = self._build_providers()
         self.last_provider: str = ""
         self.last_model: str = ""
         self.last_duration: float = 0.0
+        self.llm_calls_this_run: int = 0
+        self.cache_hits_this_run: int = 0
+
+    def reset_run_budget(self) -> None:
+        """Reset per-run LLM call counters (call at the start of each pipeline run)."""
+        self.llm_calls_this_run = 0
+        self.cache_hits_this_run = 0
 
     def _provider_builders(
         self,
@@ -115,9 +152,19 @@ class ProviderManager:
             )
         return providers
 
+    def _truncate(self, text: str) -> str:
+        if len(text) <= self.max_input_chars:
+            return text
+        self.logger.warning(
+            "ProviderManager: truncating input %s → %s chars",
+            len(text),
+            self.max_input_chars,
+        )
+        return text[: self.max_input_chars]
+
     def _build_variables(self, publication: Publication) -> dict[str, str]:
         return {
-            "text": getattr(publication, "text", "") or "",
+            "text": self._truncate(getattr(publication, "text", "") or ""),
             "title": getattr(publication, "title", "") or "",
             "source": getattr(publication, "source", "") or "",
             "url": getattr(publication, "url", "") or "",
@@ -144,11 +191,9 @@ class ProviderManager:
             self.logger.error("ProviderManager.rewrite failed: publication is None")
             return publication
 
+        variables = self._build_variables(publication)
         try:
-            rendered_prompt = self.prompt_manager.render(
-                prompt,
-                self._build_variables(publication),
-            )
+            rendered_prompt = self.prompt_manager.render(prompt, variables)
         except PromptNotFoundError as exc:
             self.logger.error("ProviderManager: %s", exc)
             return publication
@@ -157,6 +202,24 @@ class ProviderManager:
                 "ProviderManager: failed to render prompt %s: %s",
                 prompt,
                 exc,
+            )
+            return publication
+
+        content_key = variables["text"]
+        if self.rewrite_cache is not None:
+            cached = self.rewrite_cache.get(rendered_prompt, content_key)
+            if cached is not None:
+                self.cache_hits_this_run += 1
+                result = replace(publication, text=cached)
+                self.last_provider = "cache"
+                self.last_model = "rewrite_cache"
+                self.logger.info("ProviderManager: served rewrite from cache")
+                return result
+
+        if self.max_llm_calls_per_run > 0 and self.llm_calls_this_run >= self.max_llm_calls_per_run:
+            self.logger.warning(
+                "ProviderManager: LLM budget exhausted (%s calls); keeping original",
+                self.llm_calls_this_run,
             )
             return publication
 
@@ -172,6 +235,7 @@ class ProviderManager:
                     name,
                     prompt,
                 )
+                self.llm_calls_this_run += 1
                 result = provider.rewrite(publication, rendered_prompt)
                 duration = time.perf_counter() - started
                 if result is None:
@@ -189,6 +253,12 @@ class ProviderManager:
                 self.last_provider = name
                 self.last_model = config.model
                 self.last_duration = duration
+                if self.rewrite_cache is not None:
+                    self.rewrite_cache.set(
+                        rendered_prompt,
+                        content_key,
+                        str(result.text),
+                    )
                 self.logger.info(
                     "ProviderManager: success with provider %s (%.2fs)",
                     name,

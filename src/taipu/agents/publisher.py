@@ -69,6 +69,7 @@ def to_pipeline_context(context: AgentContext) -> PipelineContext:
         publisher_manager=context.publisher_manager,
         content_manager=context.content_manager,
         rss_feeds=list(context.rss_feeds),
+        max_items_per_run=context.max_items_per_run,
         enable_rewrite=context.enable_rewrite,
         enable_title=context.enable_title,
         enable_summary=context.enable_summary,
