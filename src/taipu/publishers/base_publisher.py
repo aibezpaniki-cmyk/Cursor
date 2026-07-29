@@ -9,7 +9,18 @@ from typing import Any
 
 from taipu.logger import get_logger
 
-STATUSES = ("pending", "processing", "published", "failed", "retry")
+STATUSES = (
+    "pending",
+    "processing",
+    "published",
+    "partially_published",
+    "failed",
+    "failed_permanent",
+    "retry",
+    "unknown",
+    "needs_manual_review",
+    "waiting_part",
+)
 
 
 @dataclass
@@ -27,6 +38,7 @@ class PublicationResult:
     retry_after: float | None = None
     message_id: int | None = None
     chat_id: str | None = None
+    uncertain: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

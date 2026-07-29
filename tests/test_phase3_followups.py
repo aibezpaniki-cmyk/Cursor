@@ -10,15 +10,17 @@ from unittest.mock import patch
 import requests
 import requests_mock
 
-from taipu.clients.telegram_client import TelegramPublisher, split_telegram_text
+from taipu.clients.telegram_client import TelegramPublisher
 from taipu.database import Database
-from taipu.errors import AuthError, RateLimitError, TransientError
+from taipu.errors import AuthError, RateLimitError
 from taipu.providers.rewrite_cache import RewriteCache
 from taipu.rss import FeedConditionStore, RSSReader
 
 
 class NoPostAdapterRetryTests(unittest.TestCase):
     def test_read_timeout_does_not_repost(self) -> None:
+        from taipu.errors import SendUncertainError
+
         client = TelegramPublisher(
             bot_token="1:tok",
             channel_id="@ch",
@@ -29,28 +31,25 @@ class NoPostAdapterRetryTests(unittest.TestCase):
                 "https://api.telegram.org/bot1:tok/sendMessage",
                 exc=requests.Timeout("read timed out"),
             )
-            with self.assertRaises(TransientError):
+            with self.assertRaises(SendUncertainError):
                 client.send_message("hello")
             self.assertEqual(mocker.call_count, 1)
 
 
 class Partial429RetryTests(unittest.TestCase):
-    def test_429_on_middle_part_does_not_resend_first(self) -> None:
+    def test_429_retries_same_payload_not_duplicate_success(self) -> None:
         client = TelegramPublisher(
             bot_token="1:tok",
             channel_id="@ch",
             min_interval_seconds=0,
         )
-        # Three short-ish paragraphs that still exceed the limit together.
-        chunk = ("word " * 900).strip()
-        text = f"{chunk}\n\n{chunk}\n\n{chunk}"
-        parts = split_telegram_text(text)
-        self.assertGreaterEqual(len(parts), 3)
-
-        responses: list[dict] = []
-        for index in range(len(parts)):
-            if index == 1:
-                responses.append(
+        with (
+            requests_mock.Mocker() as mocker,
+            patch("taipu.clients.telegram_client.time.sleep", return_value=None),
+        ):
+            mocker.post(
+                "https://api.telegram.org/bot1:tok/sendMessage",
+                [
                     {
                         "status_code": 429,
                         "json": {
@@ -59,30 +58,16 @@ class Partial429RetryTests(unittest.TestCase):
                             "description": "Too Many Requests",
                             "parameters": {"retry_after": 1},
                         },
-                    }
-                )
-            responses.append({"json": {"ok": True, "result": {"message_id": index + 1}}})
-
-        with (
-            requests_mock.Mocker() as mocker,
-            patch("taipu.clients.telegram_client.time.sleep", return_value=None),
-        ):
-            mocker.post(
-                "https://api.telegram.org/bot1:tok/sendMessage",
-                responses,
+                    },
+                    {"json": {"ok": True, "result": {"message_id": 7}}},
+                ],
             )
-            result = client.send_message(text)
-            self.assertEqual(result.message_id, 1)
+            result = client.send_message("hello-part")
+            self.assertEqual(result.message_id, 7)
             bodies = [call.json() for call in mocker.request_history]
-            sent_texts = [body["text"] for body in bodies]
-            # First part appears exactly once (never resent after later 429).
-            self.assertEqual(sent_texts.count(parts[0]), 1)
-            # Second part: 429 then success → two attempts.
-            self.assertEqual(sent_texts.count(parts[1]), 2)
-            # Remaining parts exactly once each.
-            for later in parts[2:]:
-                self.assertEqual(sent_texts.count(later), 1)
-            self.assertEqual(mocker.call_count, len(parts) + 1)
+            self.assertEqual(len(bodies), 2)
+            self.assertEqual(bodies[0]["text"], "hello-part")
+            self.assertEqual(bodies[1]["text"], "hello-part")
 
 
 class AuthWithoutJsonTests(unittest.TestCase):

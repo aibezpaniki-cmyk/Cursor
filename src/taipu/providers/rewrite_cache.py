@@ -29,6 +29,7 @@ class RewriteCache:
         self.ttl_hours = max(0.0, float(ttl_hours))
         self.logger = get_logger()
         self._ensure()
+        self.purge_expired()
 
     def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +54,25 @@ class RewriteCache:
             connection.commit()
         finally:
             connection.close()
+
+    def purge_expired(self) -> int:
+        """Delete rows older than ``ttl_hours``. Returns number of deleted rows."""
+        if self.ttl_hours <= 0:
+            return 0
+        cutoff = (datetime.now(UTC) - timedelta(hours=self.ttl_hours)).isoformat()
+        connection = self._connect()
+        try:
+            cursor = connection.execute(
+                "DELETE FROM rewrite_cache WHERE created_at < ?",
+                (cutoff,),
+            )
+            deleted = int(cursor.rowcount or 0)
+            connection.commit()
+        finally:
+            connection.close()
+        if deleted:
+            self.logger.info("RewriteCache: purged %s expired entries", deleted)
+        return deleted
 
     @staticmethod
     def make_key(
