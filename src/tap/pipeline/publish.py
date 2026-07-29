@@ -40,8 +40,12 @@ class PublishStage(PipelineStage):
             )
             return context
 
-        url_key = normalize_url(publication.url) or (publication.url or "").strip()
-        self.logger.info("PublishStage: sending %s", url_key)
+        url_key = (
+            publication.dedup_key
+            or normalize_url(publication.url)
+            or (publication.url or "").strip()
+        )
+        self.logger.info("PublishStage: sending %s", publication.url)
 
         if context.content_manager is not None:
             try:
@@ -88,19 +92,47 @@ class PublishStage(PipelineStage):
                 if not success:
                     notes = "telegram send_message failed"
         except Exception:
-            context.database.finalize_publication(
-                url=url_key,
-                status="failed",
-                notes="publish raised",
-            )
+            try:
+                context.database.finalize_publication(
+                    url=url_key,
+                    status="failed",
+                    notes="publish raised",
+                )
+            except Exception as finalize_exc:  # noqa: BLE001
+                self.logger.exception(
+                    "PublishStage: failed to mark failed after raise (%s)",
+                    finalize_exc,
+                )
             raise
 
         if success:
-            saved = context.database.finalize_publication(
-                url=url_key,
-                status="published",
-                notes=str(notes or ""),
-            )
+            try:
+                saved = context.database.finalize_publication(
+                    url=url_key,
+                    status="published",
+                    notes=str(notes or ""),
+                )
+            except Exception as finalize_exc:  # noqa: BLE001
+                self.logger.exception(
+                    "PublishStage: finalize after send failed for %s (%s); "
+                    "attempting recovery mark",
+                    url_key,
+                    finalize_exc,
+                )
+                try:
+                    saved = context.database.finalize_publication(
+                        url=url_key,
+                        status="published",
+                        notes=f"sent_finalize_recovery: {finalize_exc}"[:500],
+                    )
+                except Exception as recovery_exc:  # noqa: BLE001
+                    self.logger.exception(
+                        "PublishStage: recovery finalize failed for %s (%s)",
+                        url_key,
+                        recovery_exc,
+                    )
+                    saved = False
+
             stored = context.duplicate_detector.save_article(
                 title=publication.title,
                 content=publication.text or "",
@@ -126,11 +158,18 @@ class PublishStage(PipelineStage):
                 )
             return context
 
-        context.database.finalize_publication(
-            url=url_key,
-            status="failed",
-            notes=str(notes or "publish failed"),
-        )
+        try:
+            context.database.finalize_publication(
+                url=url_key,
+                status="failed",
+                notes=str(notes or "publish failed"),
+            )
+        except Exception as finalize_exc:  # noqa: BLE001
+            self.logger.exception(
+                "PublishStage: failed to mark failed for %s (%s)",
+                url_key,
+                finalize_exc,
+            )
         context.stats["errors"] += 1
         self.logger.error("PublishStage: publish failed for %s", url_key)
         return context

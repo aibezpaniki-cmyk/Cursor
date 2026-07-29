@@ -26,6 +26,7 @@ class Config:
         "enable_content_studio": True,
         "minimum_quality_score": 70,
         "duplicate_threshold": 0.9,
+        "in_flight_ttl_minutes": 30,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -92,6 +93,17 @@ class Config:
                 self.DEFAULTS["duplicate_threshold"],
             )
         )
+        self.in_flight_ttl_minutes: int = int(
+            str(
+                self._data.get(
+                    "in_flight_ttl_minutes",
+                    self.DEFAULTS["in_flight_ttl_minutes"],
+                )
+                or self.DEFAULTS["in_flight_ttl_minutes"]
+            )
+        )
+        if self.in_flight_ttl_minutes <= 0:
+            self.in_flight_ttl_minutes = int(str(self.DEFAULTS["in_flight_ttl_minutes"]))
         self.forbidden_words: list[str] = self._parse_string_list(
             self._data.get("forbidden_words", [])
         )
@@ -384,6 +396,7 @@ class Config:
             "CONTENT_STUDIO": dict(self.content_studio),
             "minimum_quality_score": self.minimum_quality_score,
             "duplicate_threshold": self.duplicate_threshold,
+            "in_flight_ttl_minutes": self.in_flight_ttl_minutes,
             "forbidden_words": list(self.forbidden_words),
             "AI_PROVIDERS": providers,
             "FIRECRAWL": mask_parser(self.firecrawl),

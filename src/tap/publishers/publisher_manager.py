@@ -8,7 +8,7 @@ from typing import Any
 
 from tap.clients.telegram_client import TelegramPublisher
 from tap.logger import get_logger
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 from tap.publishers.base_publisher import (
     BasePublisher,
     PublicationResult,
@@ -45,7 +45,9 @@ class PublisherManager:
         publishers: Iterable[BasePublisher] | None = None,
     ) -> None:
         self.logger = get_logger()
-        self.queue = PublicationQueue(queue_db_path or (PROJECT_ROOT / "data" / "queue.db"))
+        self.queue = PublicationQueue(
+            queue_db_path or (resolve_project_root() / "data" / "queue.db")
+        )
         self.retry_manager = RetryManager(
             self.queue,
             max_attempts=max_attempts,

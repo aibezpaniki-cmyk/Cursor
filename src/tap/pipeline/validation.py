@@ -16,7 +16,9 @@ class ValidationStage(PipelineStage):
         if publication is None:
             raise RuntimeError("ValidationStage: publication is missing")
 
-        url = normalize_url(publication.url) or (publication.url or "").strip()
+        url = (
+            publication.dedup_key or normalize_url(publication.url) or publication.url or ""
+        ).strip()
         if not url:
             context.reject("validation: empty url")
             context.stats["rejected"] += 1

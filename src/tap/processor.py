@@ -16,8 +16,8 @@ class Publication:
     """
     Normalized publication ready for downstream publishers.
 
-    This is the common content object that all future processing steps
-    (rewrite, summarization, images, translation, etc.) will enrich.
+    ``url`` is the original feed link (shown in published messages).
+    ``dedup_key`` is the normalized URL used for database / batch dedup.
     """
 
     title: str
@@ -28,6 +28,7 @@ class Publication:
     tags: list[str] = field(default_factory=list)
     image: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    dedup_key: str = ""
 
 
 class Processor:

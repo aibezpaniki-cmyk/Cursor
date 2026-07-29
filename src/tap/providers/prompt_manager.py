@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tap.logger import get_logger
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 
 
 class PromptNotFoundError(FileNotFoundError):
@@ -43,7 +43,7 @@ class PromptManager:
     def __init__(self, prompts_dir: str | Path | None = None) -> None:
         self.logger = get_logger()
         if prompts_dir is None:
-            prompts_dir = PROJECT_ROOT / "prompts"
+            prompts_dir = resolve_project_root() / "prompts"
         self.prompts_dir = Path(prompts_dir)
         self._cache: dict[str, _CacheEntry] = {}
 

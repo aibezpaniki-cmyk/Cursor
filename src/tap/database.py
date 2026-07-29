@@ -5,28 +5,38 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from tap.logger import get_logger
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 from tap.utils.urls import normalize_url
 
-# Statuses that block a new publish attempt for the same URL.
-_BLOCKING_STATUSES = frozenset({"published", "success", "in_flight"})
+# Statuses that always block a new publish attempt for the same URL.
+_ALWAYS_BLOCKING = frozenset({"published", "success"})
+_IN_FLIGHT = "in_flight"
 
 
 class Database:
     """Persist and query publication records in a local SQLite database."""
 
     DEFAULT_DB_NAME = "publisher.db"
+    DEFAULT_IN_FLIGHT_TTL_MINUTES = 30
 
-    def __init__(self, db_path: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        db_path: str | Path | None = None,
+        *,
+        in_flight_ttl_minutes: int = DEFAULT_IN_FLIGHT_TTL_MINUTES,
+    ) -> None:
         if db_path is None:
-            db_path = PROJECT_ROOT / "data" / self.DEFAULT_DB_NAME
+            db_path = resolve_project_root() / "data" / self.DEFAULT_DB_NAME
 
         self.db_path = Path(db_path)
+        self.in_flight_ttl_minutes = max(
+            1, int(in_flight_ttl_minutes or self.DEFAULT_IN_FLIGHT_TTL_MINUTES)
+        )
         self.logger = get_logger()
 
     @contextmanager
@@ -80,12 +90,34 @@ class Database:
     def _normalized(self, url: str) -> str:
         return normalize_url(url) or str(url or "").strip()
 
+    def _stale_cutoff(self, now: datetime | None = None) -> str:
+        moment = now if now is not None else datetime.now(UTC)
+        return (moment - timedelta(minutes=self.in_flight_ttl_minutes)).isoformat()
+
+    def _is_stale_in_flight(
+        self, status: str, published_at: str, *, now: datetime | None = None
+    ) -> bool:
+        if status != _IN_FLIGHT:
+            return False
+        stamp = str(published_at or "").strip()
+        if not stamp:
+            return True
+        try:
+            parsed = datetime.fromisoformat(stamp)
+        except ValueError:
+            return True
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        moment = now if now is not None else datetime.now(UTC)
+        age = moment - parsed.astimezone(UTC)
+        return age >= timedelta(minutes=self.in_flight_ttl_minutes)
+
     def is_published(self, url: str) -> bool:
         """
-        Return True if the URL is already published, in-flight, or legacy success.
+        Return True if the URL is already published or freshly in-flight.
 
-        Fail-closed: SQLite errors are re-raised so the pipeline skips the item
-        instead of treating a DB outage as «never published».
+        Stale ``in_flight`` rows (older than ``in_flight_ttl_minutes``) do not
+        block. Fail-closed: SQLite errors are re-raised.
         """
         if not url or not str(url).strip():
             self.logger.error("is_published failed: url is empty")
@@ -95,7 +127,7 @@ class Database:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT status FROM publications
+                SELECT status, published_at FROM publications
                 WHERE url = ?
                 LIMIT 1
                 """,
@@ -104,7 +136,11 @@ class Database:
         if row is None:
             return False
         status = str(row["status"] or "").strip().lower()
-        return status in _BLOCKING_STATUSES
+        if status in _ALWAYS_BLOCKING:
+            return True
+        if status == _IN_FLIGHT:
+            return not self._is_stale_in_flight(status, str(row["published_at"] or ""))
+        return False
 
     def begin_publication(
         self,
@@ -114,68 +150,84 @@ class Database:
         notes: str = "",
     ) -> bool:
         """
-        Claim a URL with status ``in_flight`` before sending.
+        Atomically claim a URL with status ``in_flight`` before sending.
 
-        Returns True when the claim succeeds. Returns False when a blocking
-        row already exists (published / in_flight / legacy success).
-        Re-raises ``sqlite3.Error`` (fail-closed).
+        Uses ``INSERT ... ON CONFLICT DO UPDATE`` so concurrent claimants cannot
+        both succeed. Fresh ``in_flight`` / ``published`` rows block; stale
+        ``in_flight`` (past TTL) and ``failed`` rows are reclaimed with a WARNING.
         """
         if not url or not str(url).strip():
             self.logger.error("begin_publication failed: url is empty")
             return False
 
         key = self._normalized(url)
-        published_at = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
+        published_at = now.isoformat()
+        cutoff = self._stale_cutoff(now)
+        claim_notes = notes or "in_flight"
 
         with self._connect() as connection:
+            # Inspect existing row for stale reclaim logging (best-effort).
             existing = connection.execute(
-                "SELECT id, status FROM publications WHERE url = ? LIMIT 1",
+                "SELECT status, published_at, notes FROM publications WHERE url = ? LIMIT 1",
                 (key,),
             ).fetchone()
+            stale_reclaim = False
             if existing is not None:
-                status = str(existing["status"] or "").strip().lower()
-                if status in _BLOCKING_STATUSES:
-                    self.logger.warning(
-                        "begin_publication: url already %s: %s",
-                        status,
-                        key,
-                    )
-                    return False
-                # failed (or other non-blocking) → reclaim for retry
-                connection.execute(
-                    """
-                    UPDATE publications
-                    SET source = ?, title = ?, published_at = ?, status = ?, notes = ?
-                    WHERE url = ?
-                    """,
-                    (
-                        source or "",
-                        title or "",
-                        published_at,
-                        "in_flight",
-                        notes or "",
-                        key,
-                    ),
-                )
-                self.logger.info("Publication reclaimed in_flight: %s", key)
-                return True
+                prev_status = str(existing["status"] or "").strip().lower()
+                if self._is_stale_in_flight(
+                    prev_status, str(existing["published_at"] or ""), now=now
+                ):
+                    stale_reclaim = True
+                    claim_notes = (
+                        f"reclaimed_stale_in_flight ttl_min={self.in_flight_ttl_minutes}; "
+                        f"prev_notes={existing['notes'] or ''}"
+                    )[:500]
 
-            connection.execute(
+            cursor = connection.execute(
                 """
                 INSERT INTO publications (
                     source, title, url, published_at, status, notes
                 ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    source = excluded.source,
+                    title = excluded.title,
+                    published_at = excluded.published_at,
+                    status = excluded.status,
+                    notes = excluded.notes
+                WHERE
+                    publications.status NOT IN ('published', 'success')
+                    AND (
+                        publications.status != 'in_flight'
+                        OR publications.published_at IS NULL
+                        OR publications.published_at = ''
+                        OR publications.published_at < ?
+                    )
                 """,
                 (
                     source or "",
                     title or "",
                     key,
                     published_at,
-                    "in_flight",
-                    notes or "",
+                    _IN_FLIGHT,
+                    claim_notes,
+                    cutoff,
                 ),
             )
-        self.logger.info("Publication in_flight: %s", key)
+            claimed = cursor.rowcount > 0
+
+        if not claimed:
+            self.logger.warning("begin_publication: url already claimed/published: %s", key)
+            return False
+
+        if stale_reclaim:
+            self.logger.warning(
+                "begin_publication: reclaimed stale in_flight url=%s ttl_min=%s",
+                key,
+                self.in_flight_ttl_minutes,
+            )
+        else:
+            self.logger.info("Publication in_flight: %s", key)
         return True
 
     def finalize_publication(
@@ -220,9 +272,9 @@ class Database:
         """
         Insert or upsert a publication row.
 
-        Prefer ``begin_publication`` / ``finalize_publication`` for the
-        publish path. This method remains for callers that record a final
-        status in one step (uses normalized URL).
+        Intentionally fail-open: SQLite errors are logged and return ``False``
+        (unlike ``is_published``, which is fail-closed). Prefer
+        ``begin_publication`` / ``finalize_publication`` on the publish path.
         """
         if not url or not str(url).strip():
             self.logger.error("add_publication failed: url is empty")

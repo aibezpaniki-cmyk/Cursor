@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Config `in_flight_ttl_minutes` (default 30): stale `in_flight` claims are reclaimable
+- `Publication.dedup_key` separate from original feed `url` (messages keep original link)
+- Phase 2 follow-up tests (`tests/test_phase2_followups.py`)
 - `tap.utils.urls.normalize_url` for dedup keys (https, host lower, drop fragment/utm/yclid/fbclid/gclid, trailing slash)
 - Database claim API: `begin_publication` (`in_flight`) / `finalize_publication` (`published`|`failed`)
 - Phase 2 regression tests (`tests/test_phase2.py`) for provider wiring, secret masking, fail-closed dedup, in_flight publish, URL normalize
@@ -24,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Atomic `begin_publication` via `INSERT ... ON CONFLICT DO UPDATE`
+- Lazy `resolve_project_root()` in Database/logger/managers (import no longer resolves root)
+- Finalize-after-send wrapped in try with recovery; `--cov-fail-under=65`
 - `ProviderManager` honors `config.ai_provider` (`auto` = chain; otherwise single provider); `MockProvider` is deterministic offline rewrite
 - Removed unimplemented `gemini` from `ALLOWED_AI_MODES` / factory
 - Secret masking is prefix-only (`abcd…`); startup config dump logged at DEBUG

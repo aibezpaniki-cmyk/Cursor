@@ -111,7 +111,7 @@ class SecretMaskingTests(unittest.TestCase):
         token = "1234567890:AAFakeTokenForTestsOnlyZZZZ"
         masked = Config._mask_secret(token)
         self.assertTrue(masked.startswith(token[:4]))
-        self.assertTrue(masked.endswith("…"))
+        self.assertTrue(masked.endswith("\u2026"))
         self.assertNotIn(token[-4:], masked)
         self.assertNotEqual(masked, token)
 
@@ -188,6 +188,7 @@ class InflightPublishTests(unittest.TestCase):
             url="http://Example.com/story/?utm_source=x",
             source="rss",
             published="2026-01-01",
+            dedup_key=normalize_url("http://Example.com/story/?utm_source=x"),
         )
         report = QualityReport(
             score=100,
@@ -224,8 +225,7 @@ class InflightPublishTests(unittest.TestCase):
             publisher.send_message.side_effect = send_message
             context = self._context(db, publisher)
             PublishStage().process(context)
-            order.append("done")
-            self.assertEqual(order[0], "send")
+            self.assertEqual(order, ["send"])
             rows = db.get_last_publications(1)
             self.assertEqual(rows[0]["status"], "published")
             self.assertEqual(

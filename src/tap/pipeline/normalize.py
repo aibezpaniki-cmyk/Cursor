@@ -37,11 +37,12 @@ class NormalizeStage(PipelineStage):
 
         title = normalize_whitespace(strip_html(entry.title or ""))
         text = normalize_whitespace(strip_html(entry.summary or ""))
-        url = normalize_url(entry.url) or (entry.url or "").strip()
+        original_url = (entry.url or "").strip()
+        dedup_key = normalize_url(original_url) or original_url
         source = (entry.source or "").strip()
         published = (entry.published or "").strip()
 
-        if not url:
+        if not original_url:
             context.reject("normalize: empty url")
             self.logger.error("NormalizeStage: empty url for title=%r", title)
             return context
@@ -49,12 +50,13 @@ class NormalizeStage(PipelineStage):
         context.publication = Publication(
             title=title or "(no title)",
             text=text,
-            url=url,
+            url=original_url,
             source=source,
             published=published,
             tags=[],
             image=None,
             metadata={},
+            dedup_key=dedup_key,
         )
-        self.logger.info("NormalizeStage: normalized %s", url)
+        self.logger.info("NormalizeStage: normalized %s (dedup=%s)", original_url, dedup_key)
         return context

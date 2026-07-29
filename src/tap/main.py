@@ -70,7 +70,10 @@ def build_runtime(
     logger.debug("Config loaded: %s", config.as_dict())
 
     db_path = root / "data" / "publisher.db"
-    database = Database(db_path)
+    database = Database(
+        db_path,
+        in_flight_ttl_minutes=config.in_flight_ttl_minutes,
+    )
     if not database.initialize():
         logger.error("Database initialization failed.")
         return 1

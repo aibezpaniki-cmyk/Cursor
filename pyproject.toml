@@ -115,3 +115,18 @@ module = [
     "readability.*",
 ]
 ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = false
+omit = [
+    "src/tap/image.py",
+    "src/tap/rewrite.py",
+    "src/tap/scheduler.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+]
