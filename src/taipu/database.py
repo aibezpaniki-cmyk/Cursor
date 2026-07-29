@@ -67,10 +67,13 @@ class Database:
                         url TEXT UNIQUE,
                         published_at TEXT,
                         status TEXT,
-                        notes TEXT
+                        notes TEXT,
+                        message_id INTEGER,
+                        chat_id TEXT
                     )
                     """
                 )
+                self._migrate_publications(connection)
             self.logger.info("Database ready: %s", self.db_path)
             return True
         except sqlite3.Error as exc:
@@ -86,6 +89,17 @@ class Database:
         except Exception as exc:  # noqa: BLE001
             self.logger.exception("Database initialize failed unexpectedly: %s", exc)
             return False
+
+    @staticmethod
+    def _migrate_publications(connection: sqlite3.Connection) -> None:
+        """Add message_id / chat_id columns on existing databases."""
+        columns = {
+            str(row[1]) for row in connection.execute("PRAGMA table_info(publications)").fetchall()
+        }
+        if "message_id" not in columns:
+            connection.execute("ALTER TABLE publications ADD COLUMN message_id INTEGER")
+        if "chat_id" not in columns:
+            connection.execute("ALTER TABLE publications ADD COLUMN chat_id TEXT")
 
     def _normalized(self, url: str) -> str:
         return normalize_url(url) or str(url or "").strip()
@@ -235,6 +249,9 @@ class Database:
         url: str,
         status: str,
         notes: str = "",
+        *,
+        message_id: int | None = None,
+        chat_id: str | None = None,
     ) -> bool:
         """Update an existing row to ``published`` or ``failed``."""
         if not url or not str(url).strip():
@@ -250,15 +267,29 @@ class Database:
             cursor = connection.execute(
                 """
                 UPDATE publications
-                SET status = ?, notes = ?, published_at = ?
+                SET status = ?, notes = ?, published_at = ?,
+                    message_id = COALESCE(?, message_id),
+                    chat_id = COALESCE(?, chat_id)
                 WHERE url = ?
                 """,
-                (final, notes or "", datetime.now(UTC).isoformat(), key),
+                (
+                    final,
+                    notes or "",
+                    datetime.now(UTC).isoformat(),
+                    message_id,
+                    chat_id,
+                    key,
+                ),
             )
             if cursor.rowcount <= 0:
                 self.logger.error("finalize_publication: no row for url=%s", key)
                 return False
-        self.logger.info("Publication %s: %s", final, key)
+        self.logger.info(
+            "Publication %s: %s (message_id=%s)",
+            final,
+            key,
+            message_id,
+        )
         return True
 
     def add_publication(
@@ -346,7 +377,8 @@ class Database:
             with self._connect() as connection:
                 rows: Iterable[sqlite3.Row] = connection.execute(
                     """
-                    SELECT id, source, title, url, published_at, status, notes
+                    SELECT id, source, title, url, published_at, status, notes,
+                           message_id, chat_id
                     FROM publications
                     ORDER BY id DESC
                     LIMIT ?

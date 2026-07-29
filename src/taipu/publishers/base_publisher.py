@@ -23,6 +23,10 @@ class PublicationResult:
     duration: float = 0.0
     error: str | None = None
     queue_id: int | None = None
+    retryable: bool = True
+    retry_after: float | None = None
+    message_id: int | None = None
+    chat_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

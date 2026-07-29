@@ -27,6 +27,11 @@ class Config:
         "minimum_quality_score": 70,
         "duplicate_threshold": 0.9,
         "in_flight_ttl_minutes": 30,
+        "max_items_per_run": 10,
+        "max_input_chars": 8000,
+        "max_llm_calls_per_run": 20,
+        "rss_timeout": 30,
+        "rss_max_workers": 5,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -104,6 +109,47 @@ class Config:
         )
         if self.in_flight_ttl_minutes <= 0:
             self.in_flight_ttl_minutes = int(str(self.DEFAULTS["in_flight_ttl_minutes"]))
+        self.max_items_per_run: int = int(
+            str(
+                self._data.get("max_items_per_run", self.DEFAULTS["max_items_per_run"])
+                or self.DEFAULTS["max_items_per_run"]
+            )
+        )
+        if self.max_items_per_run < 0:
+            self.max_items_per_run = int(str(self.DEFAULTS["max_items_per_run"]))
+        self.max_input_chars: int = int(
+            str(
+                self._data.get("max_input_chars", self.DEFAULTS["max_input_chars"])
+                or self.DEFAULTS["max_input_chars"]
+            )
+        )
+        if self.max_input_chars <= 0:
+            self.max_input_chars = int(str(self.DEFAULTS["max_input_chars"]))
+        self.max_llm_calls_per_run: int = int(
+            str(
+                self._data.get(
+                    "max_llm_calls_per_run",
+                    self.DEFAULTS["max_llm_calls_per_run"],
+                )
+                or self.DEFAULTS["max_llm_calls_per_run"]
+            )
+        )
+        if self.max_llm_calls_per_run < 0:
+            self.max_llm_calls_per_run = int(str(self.DEFAULTS["max_llm_calls_per_run"]))
+        self.rss_timeout: float = float(
+            str(
+                self._data.get("rss_timeout", self.DEFAULTS["rss_timeout"])
+                or self.DEFAULTS["rss_timeout"]
+            )
+        )
+        self.rss_max_workers: int = int(
+            str(
+                self._data.get("rss_max_workers", self.DEFAULTS["rss_max_workers"])
+                or self.DEFAULTS["rss_max_workers"]
+            )
+        )
+        if self.rss_max_workers <= 0:
+            self.rss_max_workers = int(str(self.DEFAULTS["rss_max_workers"]))
         self.forbidden_words: list[str] = self._parse_string_list(
             self._data.get("forbidden_words", [])
         )
@@ -397,6 +443,11 @@ class Config:
             "minimum_quality_score": self.minimum_quality_score,
             "duplicate_threshold": self.duplicate_threshold,
             "in_flight_ttl_minutes": self.in_flight_ttl_minutes,
+            "max_items_per_run": self.max_items_per_run,
+            "max_input_chars": self.max_input_chars,
+            "max_llm_calls_per_run": self.max_llm_calls_per_run,
+            "rss_timeout": self.rss_timeout,
+            "rss_max_workers": self.rss_max_workers,
             "forbidden_words": list(self.forbidden_words),
             "AI_PROVIDERS": providers,
             "FIRECRAWL": mask_parser(self.firecrawl),

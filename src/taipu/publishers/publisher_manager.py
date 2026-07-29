@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from taipu.clients.telegram_client import TelegramPublisher
+from taipu.errors import PublishError
 from taipu.logger import get_logger
 from taipu.paths import resolve_project_root
 from taipu.publishers.base_publisher import (
@@ -264,6 +265,29 @@ class PublisherManager:
                 )
             try:
                 result = publisher.publish(payload)
+            except PublishError as exc:
+                self.logger.error(
+                    "PublisherManager: %s publish error (%s) retryable=%s",
+                    claimed.platform,
+                    exc,
+                    exc.retryable,
+                )
+                status = self.retry_manager.handle_failure(
+                    claimed,
+                    error=str(exc),
+                    exc=exc,
+                )
+                results.append(
+                    PublicationResult(
+                        status=status,
+                        platform=claimed.platform,
+                        error=str(exc),
+                        queue_id=claimed.id,
+                        retryable=bool(exc.retryable),
+                        retry_after=getattr(exc, "retry_after", None),
+                    )
+                )
+                continue
             except Exception as exc:  # noqa: BLE001
                 self.logger.exception(
                     "PublisherManager: %s crashed (%s)",
@@ -273,6 +297,7 @@ class PublisherManager:
                 status = self.retry_manager.handle_failure(
                     claimed,
                     error=str(exc),
+                    retryable=True,
                 )
                 results.append(
                     PublicationResult(
@@ -297,6 +322,8 @@ class PublisherManager:
                     claimed,
                     error=result.error or "publish failed",
                     duration=result.duration,
+                    retryable=bool(result.retryable),
+                    retry_after=result.retry_after,
                 )
                 result.status = status
             results.append(result)

@@ -7,14 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Renamed import package `tap` → `taipu`; distribution `telegram-ai-publisher`;
-  console script `taipu` (alias `tap` deprecated due to tappy collision);
-  env `TAIPU_HOME` (`TAP_HOME` deprecated fallback). See `docs/adr/0002-package-name.md`.
-
 ### Added
 
+- Phase 3 network reliability: typed `PublishError` / `AuthError` / `RateLimitError` /
+  `TransientError`; Telegram 4096/1024 split, Session+HTTPAdapter retries, ~1 msg/s
+  throttle, `message_id`/`chat_id` in publications DB
+- RSS via `requests` (timeout, User-Agent, ETag/Last-Modified store, parallel feeds);
+  config `max_items_per_run` (default 10), `rss_timeout`, `rss_max_workers`
+- LLM budget: SQLite rewrite cache (`sha256(prompt+content)`), `max_input_chars`,
+  `max_llm_calls_per_run`; Phase 3 tests (`tests/test_phase3.py`)
 - `Publication.dedup_key` separate from original feed `url` (messages keep original link)
 - Phase 2 follow-up tests (`tests/test_phase2_followups.py`)
 - `taipu.utils.urls.normalize_url` for dedup keys (https, host lower, drop fragment/utm/yclid/fbclid/gclid, trailing slash)
@@ -32,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Renamed import package `tap` → `taipu`; distribution `telegram-ai-publisher`;
+  console script `taipu` (alias `tap` deprecated due to tappy collision);
+  env `TAIPU_HOME` (`TAP_HOME` deprecated fallback). See `docs/adr/0002-package-name.md`.
+- `RetryManager` retries only retryable failures; Telegram client raises typed errors
+  instead of returning `False`
 - Atomic `begin_publication` via `INSERT ... ON CONFLICT DO UPDATE`
 - Lazy `resolve_project_root()` in Database/logger/managers (import no longer resolves root)
 - Finalize-after-send wrapped in try with recovery; `--cov-fail-under=65`
@@ -42,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Publish path claims `in_flight` before send; success → `published`, failure → `failed` (retryable)
 - Renamed Content Studio `ctr_forecast` → `ctr_heuristic_score` (heuristic without training data)
 - Cleared mypy `ignore_errors` for Phase 2 modules (`taipu.config`, `taipu.database`, `taipu.providers.*`, `taipu.utils.*`)
+- Cleared mypy for Phase 3: `taipu.errors`, `taipu.rss`, core publishers, pipeline collect/publish/base/manager
 - CI: `ruff format --check src tests` and pytest `--cov-fail-under=60`
 - Relocated sources from `src/` to `src/taipu/` with absolute imports (`from taipu...`)
 - Renamed `telegram.py` → `taipu/clients/telegram_client.py` to avoid shadowing `telegram` (python-telegram-bot)

@@ -35,6 +35,7 @@ class PipelineContext:
     publisher_manager: PublisherManager | None = None
     content_manager: Any | None = None
     rss_feeds: list[str] = field(default_factory=list)
+    max_items_per_run: int = 10
     enable_rewrite: bool = True
     enable_title: bool = True
     enable_summary: bool = True
