@@ -5,7 +5,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from taipu.clients.telegram_client import TelegramPublisher
+from taipu.clients.telegram_client import SendResult, TelegramPublisher
+from taipu.errors import PublishError, RateLimitError
 from taipu.publishers.base_publisher import BasePublisher, PublicationResult, PublishPayload
 
 
@@ -49,24 +50,37 @@ class TelegramPlatformPublisher(BasePublisher):
                 platform=self.name,
                 duration=time.perf_counter() - started,
                 error="telegram publisher is not ready",
+                retryable=False,
             )
 
         message = _format_message(payload)
-        ok = self._client.send_message(message)
-        duration = time.perf_counter() - started
-        if ok:
-            return PublicationResult(
-                status="published",
-                platform=self.name,
-                url=f"telegram:{self.channel_id}",
-                published_at=PublicationResult.now_iso(),
-                duration=duration,
+        try:
+            result: SendResult = self._client.send_message(message)
+        except PublishError as exc:
+            duration = time.perf_counter() - started
+            retry_after = (
+                float(exc.retry_after)
+                if isinstance(exc, RateLimitError) and exc.retry_after is not None
+                else None
             )
+            return PublicationResult(
+                status="failed",
+                platform=self.name,
+                duration=duration,
+                error=str(exc),
+                retryable=bool(exc.retryable),
+                retry_after=retry_after,
+            )
+
+        duration = time.perf_counter() - started
         return PublicationResult(
-            status="failed",
+            status="published",
             platform=self.name,
+            url=f"telegram:{self.channel_id}:{result.message_id}",
+            published_at=PublicationResult.now_iso(),
             duration=duration,
-            error="telegram send_message failed",
+            message_id=result.message_id,
+            chat_id=result.chat_id,
         )
 
 

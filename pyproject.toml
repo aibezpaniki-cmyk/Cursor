@@ -75,6 +75,8 @@ module = [
     "taipu.clients.*",
     "taipu.utils",
     "taipu.utils.*",
+    "taipu.errors",
+    "taipu.rss",
 ]
 strict = true
 
@@ -91,10 +93,20 @@ module = [
     "taipu.memory.*",
     "taipu.parsers",
     "taipu.parsers.*",
-    "taipu.pipeline",
-    "taipu.pipeline.*",
-    "taipu.publishers",
-    "taipu.publishers.*",
+    "taipu.pipeline.normalize",
+    "taipu.pipeline.rewrite",
+    "taipu.pipeline.summary",
+    "taipu.pipeline.title",
+    "taipu.pipeline.validation",
+    "taipu.pipeline.__init__",
+    "taipu.publishers.dzen_publisher",
+    "taipu.publishers.vk_publisher",
+    "taipu.publishers.webhook_publisher",
+    "taipu.publishers.wordpress_publisher",
+    "taipu.publishers.queue",
+    "taipu.publishers.__init__",
+    "taipu.publishers.social",
+    "taipu.publishers.social.*",
     "taipu.quality",
     "taipu.quality.*",
     "taipu.image",
@@ -102,7 +114,6 @@ module = [
     "taipu.main",
     "taipu.processor",
     "taipu.rewrite",
-    "taipu.rss",
     "taipu.scheduler",
 ]
 ignore_errors = true

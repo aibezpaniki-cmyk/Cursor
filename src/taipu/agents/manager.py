@@ -84,6 +84,7 @@ class AgentManager:
         report = AgentReport(started_at=started_at)
         self.agents_logger.info("AgentManager: starting multi-agent run")
         self.logger.info("AgentManager: starting multi-agent run")
+        self.context.provider_manager.reset_run_budget()
 
         try:
             pipeline_ctx = self._as_pipeline_context()
@@ -196,6 +197,7 @@ class AgentManager:
             publisher_manager=self.context.publisher_manager,
             content_manager=self.context.content_manager,
             rss_feeds=list(self.context.rss_feeds),
+            max_items_per_run=self.context.max_items_per_run,
             enable_rewrite=self.context.enable_rewrite,
             enable_title=self.context.enable_title,
             enable_summary=self.context.enable_summary,
