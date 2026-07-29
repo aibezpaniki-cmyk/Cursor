@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 
 QUEUE_SCHEMA = """
@@ -34,7 +36,10 @@ CREATE TABLE IF NOT EXISTS publication_queue (
     parts_total INTEGER NOT NULL DEFAULT 1,
     parent_publication_id INTEGER,
     reply_to_message_id INTEGER,
-    message_id INTEGER
+    message_id INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    total_attempts INTEGER NOT NULL DEFAULT 0,
+    max_total_attempts INTEGER NOT NULL DEFAULT 10
 );
 
 CREATE INDEX IF NOT EXISTS idx_queue_status ON publication_queue(status);
@@ -45,6 +50,24 @@ CREATE INDEX IF NOT EXISTS idx_queue_parent ON publication_queue(parent_publicat
 
 # Statuses that drain_retries must never re-queue automatically.
 _DRAIN_SKIP = frozenset({"failed_permanent", "needs_manual_review"})
+
+_PLATFORM_STATUSES = (
+    "pending",
+    "processing",
+    "published",
+    "partially_published",
+    "failed",
+    "failed_permanent",
+    "retry",
+    "unknown",
+    "needs_manual_review",
+    "waiting_part",
+    "cancelled",
+)
+
+_TERMINAL_PART_STATUSES = frozenset(
+    {"failed_permanent", "needs_manual_review", "cancelled"}
+)
 
 
 @dataclass
@@ -69,6 +92,9 @@ class QueueItem:
     parent_publication_id: int | None = None
     reply_to_message_id: int | None = None
     message_id: int | None = None
+    notes: str = ""
+    total_attempts: int = 0
+    max_total_attempts: int = 10
 
     def payload(self) -> dict[str, Any]:
         try:
@@ -98,6 +124,9 @@ class QueueItem:
             "parent_publication_id": self.parent_publication_id,
             "reply_to_message_id": self.reply_to_message_id,
             "message_id": self.message_id,
+            "notes": self.notes,
+            "total_attempts": self.total_attempts,
+            "max_total_attempts": self.max_total_attempts,
         }
 
 
@@ -114,9 +143,7 @@ class PublicationQueue:
 
     @contextmanager
     def connect(self) -> Generator[sqlite3.Connection, None, None]:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.db_path)
-        connection.row_factory = sqlite3.Row
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -139,7 +166,7 @@ class PublicationQueue:
 
     @staticmethod
     def _migrate_queue(connection: sqlite3.Connection) -> None:
-        """Add part / reply columns on existing queue databases."""
+        """Add part / reply / notes / attempt-budget columns on existing queue databases."""
         columns = {
             str(row[1])
             for row in connection.execute("PRAGMA table_info(publication_queue)").fetchall()
@@ -150,6 +177,9 @@ class PublicationQueue:
             ("parent_publication_id", "INTEGER"),
             ("reply_to_message_id", "INTEGER"),
             ("message_id", "INTEGER"),
+            ("notes", "TEXT NOT NULL DEFAULT ''"),
+            ("total_attempts", "INTEGER NOT NULL DEFAULT 0"),
+            ("max_total_attempts", "INTEGER NOT NULL DEFAULT 10"),
         )
         for name, typedef in migrations:
             if name not in columns:
@@ -171,6 +201,7 @@ class PublicationQueue:
         parts_total: int = 1,
         parent_publication_id: int | None = None,
         reply_to_message_id: int | None = None,
+        max_total_attempts: int = 10,
     ) -> int:
         now = self._now()
         with self.connect() as connection:
@@ -181,8 +212,9 @@ class PublicationQueue:
                     attempts, max_attempts, next_retry_at, last_error,
                     result_url, created_at, updated_at, published_at, duration,
                     part_index, parts_total, parent_publication_id,
-                    reply_to_message_id, message_id
-                ) VALUES (?, ?, ?, ?, ?, 0, ?, '', '', '', ?, ?, '', 0, ?, ?, ?, ?, NULL)
+                    reply_to_message_id, message_id,
+                    notes, total_attempts, max_total_attempts
+                ) VALUES (?, ?, ?, ?, ?, 0, ?, '', '', '', ?, ?, '', 0, ?, ?, ?, ?, NULL, '', 0, ?)
                 """,
                 (
                     platform,
@@ -197,6 +229,7 @@ class PublicationQueue:
                     int(parts_total),
                     parent_publication_id,
                     reply_to_message_id,
+                    int(max_total_attempts),
                 ),
             )
             job_id = int(cursor.lastrowid)
@@ -283,7 +316,7 @@ class PublicationQueue:
                     result_url = CASE WHEN ? != '' THEN ? ELSE result_url END,
                     duration = ?,
                     updated_at = ?,
-                    last_error = ?,
+                    notes = ?,
                     message_id = COALESCE(?, message_id)
                 WHERE id = ?
                 """,
@@ -306,6 +339,7 @@ class PublicationQueue:
         next_retry_at: str,
         error: str,
         duration: float = 0.0,
+        total_attempts: int | None = None,
     ) -> None:
         now = self._now()
         with self.connect() as connection:
@@ -314,6 +348,7 @@ class PublicationQueue:
                 UPDATE publication_queue
                 SET status = 'retry',
                     attempts = ?,
+                    total_attempts = COALESCE(?, total_attempts),
                     next_retry_at = ?,
                     last_error = ?,
                     duration = ?,
@@ -322,6 +357,7 @@ class PublicationQueue:
                 """,
                 (
                     int(attempts),
+                    total_attempts,
                     next_retry_at or "",
                     (error or "")[:1000],
                     float(duration or 0.0),
@@ -338,6 +374,7 @@ class PublicationQueue:
         next_retry_at: str,
         error: str,
         duration: float = 0.0,
+        total_attempts: int | None = None,
     ) -> None:
         now = self._now()
         with self.connect() as connection:
@@ -346,6 +383,7 @@ class PublicationQueue:
                 UPDATE publication_queue
                 SET status = 'unknown',
                     attempts = ?,
+                    total_attempts = COALESCE(?, total_attempts),
                     next_retry_at = ?,
                     last_error = ?,
                     duration = ?,
@@ -354,6 +392,7 @@ class PublicationQueue:
                 """,
                 (
                     int(attempts),
+                    total_attempts,
                     next_retry_at or "",
                     (error or "")[:1000],
                     float(duration or 0.0),
@@ -369,6 +408,7 @@ class PublicationQueue:
         attempts: int,
         error: str,
         duration: float = 0.0,
+        total_attempts: int | None = None,
     ) -> None:
         now = self._now()
         with self.connect() as connection:
@@ -377,6 +417,7 @@ class PublicationQueue:
                 UPDATE publication_queue
                 SET status = 'needs_manual_review',
                     attempts = ?,
+                    total_attempts = COALESCE(?, total_attempts),
                     last_error = ?,
                     duration = ?,
                     updated_at = ?,
@@ -385,6 +426,7 @@ class PublicationQueue:
                 """,
                 (
                     int(attempts),
+                    total_attempts,
                     (error or "")[:1000],
                     float(duration or 0.0),
                     now,
@@ -399,6 +441,7 @@ class PublicationQueue:
         attempts: int,
         error: str,
         duration: float = 0.0,
+        total_attempts: int | None = None,
     ) -> None:
         now = self._now()
         with self.connect() as connection:
@@ -407,6 +450,7 @@ class PublicationQueue:
                 UPDATE publication_queue
                 SET status = 'failed',
                     attempts = ?,
+                    total_attempts = COALESCE(?, total_attempts),
                     last_error = ?,
                     duration = ?,
                     updated_at = ?
@@ -414,6 +458,7 @@ class PublicationQueue:
                 """,
                 (
                     int(attempts),
+                    total_attempts,
                     (error or "")[:1000],
                     float(duration or 0.0),
                     now,
@@ -428,6 +473,7 @@ class PublicationQueue:
         attempts: int,
         error: str,
         duration: float = 0.0,
+        total_attempts: int | None = None,
     ) -> None:
         now = self._now()
         with self.connect() as connection:
@@ -436,6 +482,7 @@ class PublicationQueue:
                 UPDATE publication_queue
                 SET status = 'failed_permanent',
                     attempts = ?,
+                    total_attempts = COALESCE(?, total_attempts),
                     last_error = ?,
                     duration = ?,
                     updated_at = ?,
@@ -444,6 +491,40 @@ class PublicationQueue:
                 """,
                 (
                     int(attempts),
+                    total_attempts,
+                    (error or "")[:1000],
+                    float(duration or 0.0),
+                    now,
+                    int(job_id),
+                ),
+            )
+
+    def mark_cancelled(
+        self,
+        job_id: int,
+        *,
+        error: str,
+        duration: float = 0.0,
+        attempts: int | None = None,
+        total_attempts: int | None = None,
+    ) -> None:
+        now = self._now()
+        with self.connect() as connection:
+            connection.execute(
+                """
+                UPDATE publication_queue
+                SET status = 'cancelled',
+                    attempts = COALESCE(?, attempts),
+                    total_attempts = COALESCE(?, total_attempts),
+                    last_error = ?,
+                    duration = ?,
+                    updated_at = ?,
+                    next_retry_at = ''
+                WHERE id = ?
+                """,
+                (
+                    attempts,
+                    total_attempts,
                     (error or "")[:1000],
                     float(duration or 0.0),
                     now,
@@ -505,6 +586,116 @@ class PublicationQueue:
         total = int(item.parts_total or len(siblings) or 1)
         return done, total
 
+    def reconcile_parts(self) -> dict[str, int]:
+        """
+        Activate or cascade-cancel multi-part tails based on prior part status.
+
+        Idempotent: already-activated or already-cancelled parts are left alone.
+        """
+        activated = 0
+        cancelled = 0
+        now = self._now()
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM publication_queue
+                WHERE parts_total > 1
+                ORDER BY part_index ASC, id ASC
+                """
+            ).fetchall()
+            items = [self._row_to_item(row) for row in rows]
+            groups: dict[int, list[QueueItem]] = defaultdict(list)
+            for item in items:
+                key = (
+                    int(item.parent_publication_id)
+                    if item.parent_publication_id is not None
+                    else int(item.id)
+                )
+                groups[key].append(item)
+
+            for _parent_id, parts in groups.items():
+                parts = sorted(parts, key=lambda p: (p.part_index, p.id))
+                for index, part in enumerate(parts):
+                    if part.status == "published" and index + 1 < len(parts):
+                        nxt = parts[index + 1]
+                        if nxt.status != "waiting_part":
+                            continue
+                        reply_to = part.message_id
+                        cursor = connection.execute(
+                            """
+                            UPDATE publication_queue
+                            SET status = 'pending',
+                                reply_to_message_id = ?,
+                                updated_at = ?
+                            WHERE id = ? AND status = 'waiting_part'
+                            """,
+                            (reply_to, now, int(nxt.id)),
+                        )
+                        if cursor.rowcount:
+                            activated += 1
+                            nxt.status = "pending"
+                            nxt.reply_to_message_id = reply_to
+
+                    if part.status in _TERMINAL_PART_STATUSES:
+                        error = (
+                            f"cancelled: prior part {part.part_index} "
+                            f"terminal status={part.status}"
+                        )[:1000]
+                        for later in parts[index + 1 :]:
+                            if later.status != "waiting_part":
+                                continue
+                            if later.part_index <= part.part_index:
+                                continue
+                            cursor = connection.execute(
+                                """
+                                UPDATE publication_queue
+                                SET status = 'cancelled',
+                                    last_error = ?,
+                                    updated_at = ?,
+                                    next_retry_at = ''
+                                WHERE id = ? AND status = 'waiting_part'
+                                """,
+                                (error, now, int(later.id)),
+                            )
+                            if cursor.rowcount:
+                                cancelled += 1
+                                later.status = "cancelled"
+
+        stale = self.stale_waiting_parts()
+        if stale > 0:
+            self.logger.warning(
+                "PublicationQueue: stale_waiting_parts=%s (updated_at older than 1h)",
+                stale,
+            )
+        return {
+            "activated": activated,
+            "cancelled": cancelled,
+            "stale_waiting_parts": stale,
+        }
+
+    def stale_waiting_parts(self, hours: float = 1.0) -> int:
+        """Count ``waiting_part`` rows whose ``updated_at`` is older than ``hours``."""
+        cutoff = datetime.now(UTC) - timedelta(hours=float(hours))
+        count = 0
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT updated_at FROM publication_queue
+                WHERE status = 'waiting_part'
+                """
+            ).fetchall()
+        for row in rows:
+            raw = str(row["updated_at"] or "")
+            try:
+                parsed = datetime.fromisoformat(raw)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=UTC)
+                if parsed < cutoff:
+                    count += 1
+            except ValueError:
+                count += 1
+        return count
+
     def due_jobs(self, limit: int = 50) -> list[QueueItem]:
         now = self._now()
         with self.connect() as connection:
@@ -523,7 +714,11 @@ class PublicationQueue:
 
     def drain_retries(self, limit: int = 50) -> list[QueueItem]:
         """
-        Re-queue exhausted ``failed`` jobs as ``pending`` for a manual cycle.
+        Manual CLI operation: re-queue exhausted ``failed`` jobs as ``pending``.
+
+        Never called automatically. Resets only ``attempts`` to 0 (not
+        ``total_attempts``). If ``total_attempts >= max_total_attempts``, moves
+        the job to ``needs_manual_review`` instead of ``pending``.
 
         Skips ``failed_permanent`` and ``needs_manual_review``.
         """
@@ -544,6 +739,28 @@ class PublicationQueue:
                 if status in _DRAIN_SKIP:
                     continue
                 job_id = int(row["id"])
+                item = self._row_to_item(row)
+                if item.total_attempts >= item.max_total_attempts:
+                    connection.execute(
+                        """
+                        UPDATE publication_queue
+                        SET status = 'needs_manual_review',
+                            attempts = 0,
+                            next_retry_at = '',
+                            last_error = CASE
+                                WHEN last_error = '' THEN ?
+                                ELSE last_error
+                            END,
+                            updated_at = ?
+                        WHERE id = ? AND status = 'failed'
+                        """,
+                        (
+                            "total_attempts exhausted",
+                            now,
+                            job_id,
+                        ),
+                    )
+                    continue
                 connection.execute(
                     """
                     UPDATE publication_queue
@@ -620,17 +837,11 @@ class PublicationQueue:
         platforms: dict[str, dict[str, Any]] = {}
         for row in rows:
             platform = str(row["platform"])
-            bucket = platforms.setdefault(
-                platform,
-                {
-                    "published": 0,
-                    "failed": 0,
-                    "pending": 0,
-                    "retry": 0,
-                    "processing": 0,
-                    "avg_duration": 0.0,
-                },
-            )
+            bucket = platforms.get(platform)
+            if bucket is None:
+                bucket = {status: 0 for status in _PLATFORM_STATUSES}
+                bucket["avg_duration"] = 0.0
+                platforms[platform] = bucket
             status = str(row["status"])
             bucket[status] = int(row["cnt"] or 0)
             if status == "published" and row["avg_duration"] is not None:
@@ -639,6 +850,7 @@ class PublicationQueue:
             "platforms": platforms,
             "retries": int(retries["c"] if retries else 0),
             "errors": int(errors["c"] if errors else 0),
+            "stale_waiting_parts": self.stale_waiting_parts(),
         }
 
     @staticmethod
@@ -680,4 +892,15 @@ class PublicationQueue:
             parent_publication_id=_opt_int("parent_publication_id"),
             reply_to_message_id=_opt_int("reply_to_message_id"),
             message_id=_opt_int("message_id"),
+            notes=str(row["notes"] or "") if "notes" in keys else "",
+            total_attempts=int(
+                row["total_attempts"]
+                if "total_attempts" in keys and row["total_attempts"] is not None
+                else 0
+            ),
+            max_total_attempts=int(
+                row["max_total_attempts"]
+                if "max_total_attempts" in keys and row["max_total_attempts"] is not None
+                else 10
+            ),
         )
