@@ -2,26 +2,20 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from agents.research import detect_language, extract_keywords, ResearchAgent
-from agents.results import AgentReport, AgentResult
-from agents.seo import slugify
-from agents.context import AgentContext
-from database import Database
-from processor import Publication
-from providers.provider_manager import ProviderManager
-from quality.duplicate_detector import DuplicateDetector
-from quality.quality_checker import QualityChecker
-from telegram import TelegramPublisher
+from tap.agents.context import AgentContext
+from tap.agents.research import ResearchAgent, detect_language, extract_keywords
+from tap.agents.results import AgentReport, AgentResult
+from tap.agents.seo import slugify
+from tap.clients.telegram_client import TelegramPublisher
+from tap.database import Database
+from tap.processor import Publication
+from tap.providers.provider_manager import ProviderManager
+from tap.quality.duplicate_detector import DuplicateDetector
+from tap.quality.quality_checker import QualityChecker
 
 
 class AgentHelpersTest(unittest.TestCase):
@@ -32,7 +26,9 @@ class AgentHelpersTest(unittest.TestCase):
         self.assertEqual(detect_language("Headline", "English body text here"), "en")
 
     def test_extract_keywords(self) -> None:
-        words = extract_keywords("ChatGPT нейросети", "ChatGPT помогает писать тексты про нейросети")
+        words = extract_keywords(
+            "ChatGPT нейросети", "ChatGPT помогает писать тексты про нейросети"
+        )
         self.assertTrue(words)
         self.assertIn("chatgpt", [w.lower() for w in words])
 

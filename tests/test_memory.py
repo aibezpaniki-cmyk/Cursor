@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from memory import MemoryManager, ResearchReport
-from memory.entity_resolver import EntityResolver
+from tap.memory import MemoryManager, ResearchReport
+from tap.memory.entity_resolver import EntityResolver
 
 
 class MemoryManagerTests(unittest.TestCase):
@@ -64,9 +58,7 @@ class EntityResolverTests(unittest.TestCase):
             manager = MemoryManager(db_path=Path(tmp) / "memory.db")
             self.assertTrue(manager.initialize())
             resolver = EntityResolver(manager.entity_store)
-            entities = resolver.resolve_mentions(
-                "Open AI released ChatGPT and GPT-4, then GPT-5."
-            )
+            entities = resolver.resolve_mentions("Open AI released ChatGPT and GPT-4, then GPT-5.")
             names = {item.canonical_name for item in entities}
             self.assertTrue({"OpenAI", "ChatGPT", "GPT-4", "GPT-5"} & names)
             openai = manager.entity_store.resolve_alias("Open AI")

@@ -3,25 +3,20 @@
 from __future__ import annotations
 
 import os
-import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from logger import setup_logger
-from providers.prompt_manager import PromptManager, PromptNotFoundError
+from tap.logger import setup_logger
+from tap.paths import PROJECT_ROOT
+from tap.providers.prompt_manager import PromptManager, PromptNotFoundError
 
 
 class PromptManagerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        setup_logger("WARNING", ROOT / "logs")
+        setup_logger("WARNING", PROJECT_ROOT / "logs")
 
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
@@ -87,7 +82,7 @@ class PromptManagerTests(unittest.TestCase):
         self.assertEqual(self.manager.load("reload"), "after")
 
     def test_project_telegram_prompt_exists(self) -> None:
-        manager = PromptManager(ROOT / "prompts")
+        manager = PromptManager(PROJECT_ROOT / "prompts")
         content = manager.load("telegram")
         self.assertIn("{{text}}", content)
         self.assertIn("Telegram", content)

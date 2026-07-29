@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test:
+    name: ruff / mypy / pytest (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package (dev + constraints)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c constraints.txt -e ".[dev]"
+
+      - name: Ruff lint
+        run: ruff check src tests
+
+      - name: Ruff format
+        run: ruff format --check src tests
+
+      - name: Mypy
+        run: mypy src
+
+      - name: Pytest with coverage
+        run: pytest -q --cov=tap --cov-report=term-missing --cov-fail-under=60
+
+  config-example:
+    name: config.example.json parses via Config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c constraints.txt -e .
+
+      - name: Parse example config
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tap.config import Config
+
+          path = Path("config/config.example.json")
+          cfg = Config(path, allow_placeholders=True)
+          assert cfg.bot_token, "BOT_TOKEN must load"
+          assert cfg.channel_id, "CHANNEL_ID must load"
+          print("OK:", path, "ai_provider=", cfg.ai_provider)
+          PY

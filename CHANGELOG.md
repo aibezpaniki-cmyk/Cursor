@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `resolve_project_root()`: `TAP_HOME` → CWD `config/config.json` walk → `__file__` fallback only with `pyproject.toml`
+- CLI `--config PATH` for explicit config file
+- `docs/typing-debt.md` — schedule for clearing mypy `ignore_errors`
+- Packaging: `pyproject.toml` for installable package `tap` (src-layout, Python >=3.11)
+- Console script entry point: `tap = tap.main:main`
+- Dev extras / `requirements-dev.txt` and pinned `constraints.txt`
+- GitHub Actions CI (Python 3.11/3.12): ruff → mypy → pytest --cov, plus Config parse job for `config/config.example.json`
+- `tap.paths.PROJECT_ROOT` and `tap.clients` package
+- Packaging smoke tests (`tests/test_packaging.py`)
+
+### Changed
+
+- CI: `ruff format --check src tests` and pytest `--cov-fail-under=60`
+- Relocated sources from `src/` to `src/tap/` with absolute imports (`from tap...`)
+- Renamed `telegram.py` → `tap/clients/telegram_client.py` to avoid shadowing `telegram` (python-telegram-bot)
+- Removed all `sys.path.insert` hacks from `main` and tests
+- `Config(..., allow_placeholders=True)` so example config can be validated in CI without weakening production placeholder checks
+
+### Added (foundation)
+
 - Initial project foundation and directory structure
 - Empty source modules under `src/`
 - Project documentation (`README.md`)

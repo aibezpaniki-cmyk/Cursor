@@ -2,24 +2,18 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from publishers.base_publisher import PublicationResult, PublishPayload
-from publishers.publisher_manager import PublisherManager
-from publishers.queue import PublicationQueue
-from publishers.retry_manager import RetryManager
-from publishers.webhook_publisher import WebhookPublisher
-from publishers.wordpress_publisher import WordPressPublisher
-from publishers.dzen_publisher import DzenPublisher
+from tap.publishers.base_publisher import PublicationResult, PublishPayload
+from tap.publishers.dzen_publisher import DzenPublisher
+from tap.publishers.publisher_manager import PublisherManager
+from tap.publishers.queue import PublicationQueue
+from tap.publishers.retry_manager import RetryManager
+from tap.publishers.webhook_publisher import WebhookPublisher
+from tap.publishers.wordpress_publisher import WordPressPublisher
 
 
 class PublicationResultTests(unittest.TestCase):
@@ -112,9 +106,7 @@ class AdapterReadyTests(unittest.TestCase):
 
     def test_dzen_abstraction(self) -> None:
         publisher = DzenPublisher(enabled=True)
-        result = publisher.publish(
-            PublishPayload(title="t", text="c", url="https://example.com")
-        )
+        result = publisher.publish(PublishPayload(title="t", text="c", url="https://example.com"))
         self.assertEqual(result.status, "failed")
         self.assertIn("not fully configured", result.error or "")
 
