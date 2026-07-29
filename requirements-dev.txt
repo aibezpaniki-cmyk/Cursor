@@ -1,0 +1,5 @@
+# Development dependencies (also available via: pip install -e ".[dev]").
+# Prefer installing with constraints for reproducibility:
+#   pip install -c constraints.txt -e ".[dev]"
+
+-e .[dev]

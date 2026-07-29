@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from publishers.base_publisher import PublishPayload
-from publishers.publisher_manager import PublisherManager
-from publishers.social.facebook_publisher import FacebookPublisher
-from publishers.social.formatting import (
+from tap.publishers.base_publisher import PublishPayload
+from tap.publishers.publisher_manager import PublisherManager
+from tap.publishers.social.facebook_publisher import FacebookPublisher
+from tap.publishers.social.formatting import (
     PLATFORM_LIMITS,
     adapt_for_platform,
     build_hashtags,
@@ -24,12 +18,12 @@ from publishers.social.formatting import (
     select_images,
     truncate_text,
 )
-from publishers.social.instagram_publisher import InstagramPublisher
-from publishers.social.linkedin_publisher import LinkedInPublisher
-from publishers.social.social_media_manager import SOCIAL_PLATFORMS, SocialMediaManager
-from publishers.social.threads_publisher import ThreadsPublisher
-from publishers.social.twitter_publisher import TwitterPublisher
-from publishers.social.youtube_community_publisher import YouTubeCommunityPublisher
+from tap.publishers.social.instagram_publisher import InstagramPublisher
+from tap.publishers.social.linkedin_publisher import LinkedInPublisher
+from tap.publishers.social.social_media_manager import SOCIAL_PLATFORMS, SocialMediaManager
+from tap.publishers.social.threads_publisher import ThreadsPublisher
+from tap.publishers.social.twitter_publisher import TwitterPublisher
+from tap.publishers.social.youtube_community_publisher import YouTubeCommunityPublisher
 
 
 def _payload(**kwargs) -> PublishPayload:

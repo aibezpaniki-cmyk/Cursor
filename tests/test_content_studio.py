@@ -2,22 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from content_studio import ContentManager
-from content_studio.content_calendar import ContentCalendar
-from content_studio.headline_generator import HeadlineGenerator
-from content_studio.image_prompt_generator import ImagePromptGenerator, SUPPORTED_ASPECT_RATIOS
-from content_studio.platform_adapter import STUDIO_PLATFORMS
-from content_studio.seo_optimizer import SEOOptimizer
-from processor import Publication
+from tap.content_studio import ContentManager
+from tap.content_studio.content_calendar import ContentCalendar
+from tap.content_studio.headline_generator import HeadlineGenerator
+from tap.content_studio.image_prompt_generator import SUPPORTED_ASPECT_RATIOS, ImagePromptGenerator
+from tap.content_studio.platform_adapter import STUDIO_PLATFORMS
+from tap.content_studio.seo_optimizer import SEOOptimizer
+from tap.processor import Publication
 
 
 def _publication() -> Publication:

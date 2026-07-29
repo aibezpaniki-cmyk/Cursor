@@ -2,22 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from parsers.base_parser import ParsedArticle, ParserError
-from parsers.cache import ParserCache
-from parsers.html_parser import HtmlParser
-from parsers.parser_manager import ParserManager
-from parsers.research_manager import ResearchManager
+from tap.parsers.base_parser import ParsedArticle, ParserError
+from tap.parsers.cache import ParserCache
+from tap.parsers.html_parser import HtmlParser
+from tap.parsers.parser_manager import ParserManager
+from tap.parsers.research_manager import ResearchManager
 
 
 class ParsedArticleTests(unittest.TestCase):

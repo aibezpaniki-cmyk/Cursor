@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from memory import MemoryManager, ResearchReport
-from memory.entity_resolver import EntityResolver
+from tap.memory import MemoryManager, ResearchReport
+from tap.memory.entity_resolver import EntityResolver
 
 
 class MemoryManagerTests(unittest.TestCase):
