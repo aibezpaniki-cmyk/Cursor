@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import logging
-import os
 import signal
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -20,7 +20,19 @@ from taipu.publishers.publisher_manager import PublisherManager
 from taipu.publishers.queue import PublicationQueue
 from taipu.publishers.retry_manager import RetryManager
 from taipu.rss import RSSEntry
-from taipu.shutdown import reset_shutdown_state, shutdown_requested
+from taipu.shutdown import install_signal_handlers, reset_shutdown_state, shutdown_requested
+
+
+@contextmanager
+def _preserved_signal_handlers():
+    """Save/restore SIGINT and SIGTERM handlers so the test doesn't leak state."""
+    old_int = signal.getsignal(signal.SIGINT)
+    old_term = signal.getsignal(signal.SIGTERM)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, old_int)
+        signal.signal(signal.SIGTERM, old_term)
 
 
 class _MarkStage(PipelineStage):
@@ -73,14 +85,13 @@ class LoopShutdownTests(unittest.TestCase):
         self.assertEqual(calls, [1])
 
     def test_second_signal_exits_130(self) -> None:
-        install = __import__(
-            "taipu.shutdown", fromlist=["install_signal_handlers"]
-        ).install_signal_handlers
-        install()
-        shutdown_requested.set()
-        with self.assertRaises(SystemExit) as ctx:
-            os.kill(os.getpid(), signal.SIGINT)
-        self.assertEqual(ctx.exception.code, 130)
+        with _preserved_signal_handlers():
+            install_signal_handlers()
+            signal.raise_signal(signal.SIGINT)  # first signal: sets shutdown_requested
+            self.assertTrue(shutdown_requested.is_set())
+            with self.assertRaises(SystemExit) as ctx:
+                signal.raise_signal(signal.SIGINT)  # second signal within window: hard exit
+            self.assertEqual(ctx.exception.code, 130)
 
     def test_pipeline_finishes_current_item_then_stops(self) -> None:
         seen: list[str] = []
