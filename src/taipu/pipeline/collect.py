@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from taipu.pipeline.base import PipelineContext, PipelineStage
-from taipu.rss import FeedConditionStore, RSSReader
 
 
 class CollectStage(PipelineStage):
@@ -15,20 +12,18 @@ class CollectStage(PipelineStage):
 
     def process(self, context: PipelineContext) -> PipelineContext:
         factory = context.extras.get("rss_reader_factory")
-        if factory is not None:
-            reader = factory()
-        else:
-            store: FeedConditionStore | None = None
-            cache_path = context.extras.get("feed_cache_path")
-            if cache_path:
-                store = FeedConditionStore(Path(str(cache_path)))
-
-            reader = RSSReader(
-                context.rss_feeds,
-                timeout=float(context.extras.get("rss_timeout", 30) or 30),
-                max_workers=int(context.extras.get("rss_max_workers", 5) or 5),
-                max_items_per_run=int(context.max_items_per_run),
-                condition_store=store,
+        if factory is None:
+            raise RuntimeError(
+                "CollectStage requires context.extras['rss_reader_factory']; "
+                "wire Services.rss_extras() in production."
+            )
+        reader = factory()
+        if reader.max_items_per_run != context.max_items_per_run:
+            self.logger.warning(
+                "CollectStage: reader max_items_per_run=%s differs from context=%s; "
+                "using reader value",
+                reader.max_items_per_run,
+                context.max_items_per_run,
             )
         self.logger.info(
             "CollectStage: fetching %s feed(s) max_items=%s",

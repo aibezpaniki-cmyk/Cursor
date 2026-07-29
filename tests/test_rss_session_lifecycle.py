@@ -86,6 +86,54 @@ class RSSSessionLifecycleTests(unittest.TestCase):
             reader.close()
             reader.close()
 
+    def test_fetch_after_close_raises_and_does_not_grow_sessions(self) -> None:
+        feeds = self._feeds(2)
+        with tempfile.TemporaryDirectory() as tmp:
+            reader = RSSReader(
+                feeds,
+                max_workers=2,
+                condition_store=FeedConditionStore(Path(tmp) / "f.db"),
+            )
+            with requests_mock.Mocker() as mocker:
+                for feed in feeds:
+                    mocker.get(feed, text=self.SAMPLE)
+                reader.fetch()
+            reader.close()
+            self.assertEqual(len(reader._sessions), 0)
+            with self.assertRaisesRegex(RuntimeError, "RSSReader is closed"):
+                reader.fetch()
+            self.assertEqual(len(reader._sessions), 0)
+            reader.close()  # idempotent after failed fetch
+
+    def test_max_items_mismatch_logs_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = FeedConditionStore(Path(tmp) / "feed.db")
+            feed = "https://feeds.example.com/rss.xml"
+            reader = RSSReader([feed], condition_store=store, max_items_per_run=5)
+
+            def factory() -> RSSReader:
+                return reader
+
+            context = PipelineContext(
+                database=mock.MagicMock(),
+                publisher=mock.MagicMock(),
+                provider_manager=mock.MagicMock(),
+                quality_checker=mock.MagicMock(),
+                duplicate_detector=mock.MagicMock(),
+                rss_feeds=[feed],
+                max_items_per_run=10,
+                extras={"rss_reader_factory": factory},
+            )
+            with (
+                requests_mock.Mocker() as mocker,
+                self.assertLogs("telegram_ai_publisher", level="WARNING") as logs,
+            ):
+                mocker.get(feed, text=self.SAMPLE)
+                CollectStage().run(context)
+            self.assertTrue(
+                any("max_items_per_run=5 differs from context=10" in msg for msg in logs.output)
+            )
+
     def test_etag_commit_behaviour_unchanged_with_long_lived_reader(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = FeedConditionStore(Path(tmp) / "feed.db")
@@ -159,15 +207,28 @@ class BootstrapErrorTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            publishers: list[main_module.TelegramPublisher] = []
+            session_close_mocks: list[mock.MagicMock] = []
+            original_init = main_module.TelegramPublisher.__init__
+
+            def tracking_init(
+                self: main_module.TelegramPublisher, *args: object, **kwargs: object
+            ) -> None:
+                original_init(self, *args, **kwargs)
+                publishers.append(self)
+                session_close_mocks.append(mock.MagicMock(wraps=self._session.close))
+                self._session.close = session_close_mocks[-1]
+
             with (
                 patch.dict("os.environ", {"TAIPU_HOME": str(root)}),
                 patch("taipu.main.PublisherManager.initialize", return_value=False),
-                patch.object(main_module.TelegramPublisher, "close", autospec=True) as close_mock,
+                patch.object(main_module.TelegramPublisher, "__init__", tracking_init),
             ):
                 exit_code = main_module.main([])
 
             self.assertEqual(exit_code, 1)
-            close_mock.assert_called_once()
+            self.assertEqual(len(publishers), 1)
+            session_close_mocks[0].assert_called_once()
 
     def test_build_runtime_raises_bootstrap_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

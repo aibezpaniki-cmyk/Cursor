@@ -158,7 +158,12 @@ class RSSReader:
         self._entries_by_feed: dict[str, list[RSSEntry]] = {}
         self._selected_urls: set[str] = set()
 
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("RSSReader is closed")
+
     def _thread_session(self) -> requests.Session:
+        self._ensure_open()
         if self._injected_session is not None:
             return self._injected_session
         session = getattr(self._local, "session", None)
@@ -171,6 +176,7 @@ class RSSReader:
         return session
 
     def _get_executor(self) -> ThreadPoolExecutor:
+        self._ensure_open()
         if self._executor is None:
             workers = min(self.max_workers, max(1, len(self.feeds) or 1))
             self._executor = ThreadPoolExecutor(max_workers=workers)
@@ -182,7 +188,7 @@ class RSSReader:
             return
         self._closed = True
         if self._executor is not None:
-            self._executor.shutdown(wait=False, cancel_futures=True)
+            self._executor.shutdown(wait=True, cancel_futures=True)
             self._executor = None
         with self._sessions_lock:
             count = len(self._sessions)
@@ -192,6 +198,8 @@ class RSSReader:
                 except Exception:  # noqa: BLE001
                     self.logger.exception("RSSReader.close: session close failed")
             self._sessions.clear()
+        if hasattr(self._local, "session"):
+            del self._local.session
         self.logger.debug("RSSReader.close: closed %s session(s)", count)
 
     def __enter__(self) -> RSSReader:
@@ -209,6 +217,7 @@ class RSSReader:
         committed via ``commit_conditions()`` only after items are processed.
         Selection is deterministic: per-feed newest-first, then round-robin.
         """
+        self._ensure_open()
         self.pending_conditions = []
         self._entries_by_feed = {feed: [] for feed in self.feeds}
         self._selected_urls = set()
