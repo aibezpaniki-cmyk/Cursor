@@ -6,8 +6,8 @@ import importlib
 import sys
 import unittest
 
-from tap.config import Config
-from tap.paths import PROJECT_ROOT
+from taipu.config import Config
+from taipu.paths import PROJECT_ROOT
 
 
 class PackagingTests(unittest.TestCase):
@@ -15,17 +15,17 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue((PROJECT_ROOT / "pyproject.toml").is_file())
         self.assertTrue((PROJECT_ROOT / "config" / "config.example.json").is_file())
 
-    def test_tap_package_importable(self) -> None:
-        import tap
+    def test_taipu_package_importable(self) -> None:
+        import taipu
 
-        self.assertTrue(hasattr(tap, "__version__"))
+        self.assertTrue(hasattr(taipu, "__version__"))
 
     def test_telegram_client_not_shadowing_stdlib_style_name(self) -> None:
-        """Ensure Bot API client lives under tap.clients, not tap.telegram."""
-        module = importlib.import_module("tap.clients.telegram_client")
+        """Ensure Bot API client lives under taipu.clients, not taipu.telegram."""
+        module = importlib.import_module("taipu.clients.telegram_client")
         self.assertTrue(hasattr(module, "TelegramPublisher"))
         with self.assertRaises(ModuleNotFoundError):
-            importlib.import_module("tap.telegram")
+            importlib.import_module("taipu.telegram")
 
     def test_no_sys_path_hacks_in_sources(self) -> None:
         roots = [PROJECT_ROOT / "src", PROJECT_ROOT / "tests"]
@@ -50,20 +50,20 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("AI_PROVIDERS", safe)
 
     def test_project_root_getattr_lazy(self) -> None:
-        import tap.paths as paths_mod
+        import taipu.paths as paths_mod
 
         root = paths_mod.PROJECT_ROOT
         self.assertTrue((root / "pyproject.toml").is_file())
 
     def test_console_script_entrypoint_resolvable(self) -> None:
-        from tap.main import main
+        from taipu.main import main
 
         self.assertTrue(callable(main))
 
     def test_src_layout_not_on_sys_path_as_bare_modules(self) -> None:
         """Installing the package must not rely on bare ``import database``."""
         # After editable install, ``database`` as a top-level module must not resolve
-        # from our package tree (it lives under tap).
+        # from our package tree (it lives under taipu).
         if "database" in sys.modules:
             del sys.modules["database"]
         with self.assertRaises(ModuleNotFoundError):

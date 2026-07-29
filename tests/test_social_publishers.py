@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tap.publishers.base_publisher import PublishPayload
-from tap.publishers.publisher_manager import PublisherManager
-from tap.publishers.social.facebook_publisher import FacebookPublisher
-from tap.publishers.social.formatting import (
+from taipu.publishers.base_publisher import PublishPayload
+from taipu.publishers.publisher_manager import PublisherManager
+from taipu.publishers.social.facebook_publisher import FacebookPublisher
+from taipu.publishers.social.formatting import (
     PLATFORM_LIMITS,
     adapt_for_platform,
     build_hashtags,
@@ -18,12 +18,12 @@ from tap.publishers.social.formatting import (
     select_images,
     truncate_text,
 )
-from tap.publishers.social.instagram_publisher import InstagramPublisher
-from tap.publishers.social.linkedin_publisher import LinkedInPublisher
-from tap.publishers.social.social_media_manager import SOCIAL_PLATFORMS, SocialMediaManager
-from tap.publishers.social.threads_publisher import ThreadsPublisher
-from tap.publishers.social.twitter_publisher import TwitterPublisher
-from tap.publishers.social.youtube_community_publisher import YouTubeCommunityPublisher
+from taipu.publishers.social.instagram_publisher import InstagramPublisher
+from taipu.publishers.social.linkedin_publisher import LinkedInPublisher
+from taipu.publishers.social.social_media_manager import SOCIAL_PLATFORMS, SocialMediaManager
+from taipu.publishers.social.threads_publisher import ThreadsPublisher
+from taipu.publishers.social.twitter_publisher import TwitterPublisher
+from taipu.publishers.social.youtube_community_publisher import YouTubeCommunityPublisher
 
 
 def _payload(**kwargs) -> PublishPayload:

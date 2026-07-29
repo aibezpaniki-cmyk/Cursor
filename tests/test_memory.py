@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tap.memory import MemoryManager, ResearchReport
-from tap.memory.entity_resolver import EntityResolver
+from taipu.memory import MemoryManager, ResearchReport
+from taipu.memory.entity_resolver import EntityResolver
 
 
 class MemoryManagerTests(unittest.TestCase):
