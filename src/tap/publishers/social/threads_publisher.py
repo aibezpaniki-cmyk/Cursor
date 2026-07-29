@@ -40,9 +40,7 @@ class ThreadsPublisher(SocialPublisher):
         self.threads_user_id = str(threads_user_id or "").strip()
 
     def is_ready(self) -> bool:
-        return bool(
-            self.enabled and self.access_token and (self.threads_user_id or self.endpoint)
-        )
+        return bool(self.enabled and self.access_token and (self.threads_user_id or self.endpoint))
 
     def _send(self, post):  # type: ignore[no-untyped-def]
         if self.endpoint:

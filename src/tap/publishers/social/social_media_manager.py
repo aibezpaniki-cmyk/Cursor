@@ -66,12 +66,8 @@ class SocialMediaManager:
                 enabled=bool(instagram.get("enabled", False)),
                 timeout=int(instagram.get("timeout", 30) or 30),
                 access_token=str(instagram.get("access_token", "") or ""),
-                ig_user_id=str(
-                    instagram.get("ig_user_id") or instagram.get("account_id") or ""
-                ),
-                api_base=str(
-                    instagram.get("api_base", "https://graph.facebook.com/v19.0") or ""
-                ),
+                ig_user_id=str(instagram.get("ig_user_id") or instagram.get("account_id") or ""),
+                api_base=str(instagram.get("api_base", "https://graph.facebook.com/v19.0") or ""),
                 endpoint=str(instagram.get("endpoint", "") or ""),
             ),
             FacebookPublisher(
@@ -79,9 +75,7 @@ class SocialMediaManager:
                 timeout=int(facebook.get("timeout", 30) or 30),
                 access_token=str(facebook.get("access_token", "") or ""),
                 page_id=str(facebook.get("page_id") or facebook.get("account_id") or ""),
-                api_base=str(
-                    facebook.get("api_base", "https://graph.facebook.com/v19.0") or ""
-                ),
+                api_base=str(facebook.get("api_base", "https://graph.facebook.com/v19.0") or ""),
                 endpoint=str(facebook.get("endpoint", "") or ""),
             ),
             ThreadsPublisher(
@@ -91,9 +85,7 @@ class SocialMediaManager:
                 threads_user_id=str(
                     threads.get("threads_user_id") or threads.get("account_id") or ""
                 ),
-                api_base=str(
-                    threads.get("api_base", "https://graph.threads.net/v1.0") or ""
-                ),
+                api_base=str(threads.get("api_base", "https://graph.threads.net/v1.0") or ""),
                 endpoint=str(threads.get("endpoint", "") or ""),
             ),
             TwitterPublisher(
@@ -107,24 +99,17 @@ class SocialMediaManager:
                 enabled=bool(linkedin.get("enabled", False)),
                 timeout=int(linkedin.get("timeout", 30) or 30),
                 access_token=str(linkedin.get("access_token", "") or ""),
-                author_urn=str(
-                    linkedin.get("author_urn") or linkedin.get("account_id") or ""
-                ),
-                api_base=str(
-                    linkedin.get("api_base", "https://api.linkedin.com/v2") or ""
-                ),
+                author_urn=str(linkedin.get("author_urn") or linkedin.get("account_id") or ""),
+                api_base=str(linkedin.get("api_base", "https://api.linkedin.com/v2") or ""),
                 endpoint=str(linkedin.get("endpoint", "") or ""),
             ),
             YouTubeCommunityPublisher(
                 enabled=bool(youtube.get("enabled", False)),
                 timeout=int(youtube.get("timeout", 30) or 30),
                 access_token=str(youtube.get("access_token", "") or ""),
-                channel_id=str(
-                    youtube.get("channel_id") or youtube.get("account_id") or ""
-                ),
+                channel_id=str(youtube.get("channel_id") or youtube.get("account_id") or ""),
                 api_base=str(
-                    youtube.get("api_base", "https://www.googleapis.com/youtube/v3")
-                    or ""
+                    youtube.get("api_base", "https://www.googleapis.com/youtube/v3") or ""
                 ),
                 endpoint=str(youtube.get("endpoint", "") or ""),
             ),

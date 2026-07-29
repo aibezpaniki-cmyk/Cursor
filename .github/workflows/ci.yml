@@ -32,14 +32,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -c constraints.txt -e ".[dev]"
 
-      - name: Ruff
+      - name: Ruff lint
         run: ruff check src tests
+
+      - name: Ruff format
+        run: ruff format --check src tests
 
       - name: Mypy
         run: mypy src
 
       - name: Pytest with coverage
-        run: pytest -q --cov=tap --cov-report=term-missing
+        run: pytest -q --cov=tap --cov-report=term-missing --cov-fail-under=60
 
   config-example:
     name: config.example.json parses via Config

@@ -212,9 +212,7 @@ class SocialMediaManagerTests(unittest.TestCase):
             stats = pm.platform_stats()
             self.assertIn("social", stats)
             self.assertIn("instagram", stats["social"])
-            self.assertTrue(
-                any(item.name == "instagram" for item in pm.publishers)
-            )
+            self.assertTrue(any(item.name == "instagram" for item in pm.publishers))
 
 
 if __name__ == "__main__":

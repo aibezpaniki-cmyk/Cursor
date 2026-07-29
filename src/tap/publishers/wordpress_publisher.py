@@ -37,9 +37,7 @@ class WordPressPublisher(BasePublisher):
         self.post_status = str(status or "publish").strip() or "publish"
 
     def is_ready(self) -> bool:
-        return bool(
-            self.enabled and self.base_url and self.username and self.app_password
-        )
+        return bool(self.enabled and self.base_url and self.username and self.app_password)
 
     def publish(self, payload: PublishPayload) -> PublicationResult:
         started = time.perf_counter()
@@ -54,7 +52,7 @@ class WordPressPublisher(BasePublisher):
         endpoint = urljoin(self.base_url + "/", "wp-json/wp/v2/posts")
         content = payload.text or payload.summary or ""
         if payload.url:
-            content = f"{content}\n\n<p>Source: <a href=\"{payload.url}\">{payload.url}</a></p>"
+            content = f'{content}\n\n<p>Source: <a href="{payload.url}">{payload.url}</a></p>'
         body = {
             "title": payload.title or "Untitled",
             "content": content,

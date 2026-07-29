@@ -194,9 +194,7 @@ def extract_keywords(title: str, text: str, limit: int = 8) -> list[str]:
     """Extract frequent content words as keywords."""
     blob = f"{title} {title} {text}".lower()
     words = [
-        word
-        for word in _WORD_RE.findall(blob)
-        if word not in _STOPWORDS and not word.isdigit()
+        word for word in _WORD_RE.findall(blob) if word not in _STOPWORDS and not word.isdigit()
     ]
     if not words:
         return []

@@ -45,9 +45,7 @@ class PublisherManager:
         publishers: Iterable[BasePublisher] | None = None,
     ) -> None:
         self.logger = get_logger()
-        self.queue = PublicationQueue(
-            queue_db_path or (PROJECT_ROOT / "data" / "queue.db")
-        )
+        self.queue = PublicationQueue(queue_db_path or (PROJECT_ROOT / "data" / "queue.db"))
         self.retry_manager = RetryManager(
             self.queue,
             max_attempts=max_attempts,
@@ -70,9 +68,7 @@ class PublisherManager:
             # Avoid duplicate platform names if social already included.
             classic_names = {item.name for item in classic}
             social = [
-                item
-                for item in self.social_manager.publishers
-                if item.name not in classic_names
+                item for item in self.social_manager.publishers if item.name not in classic_names
             ]
             self.publishers = classic + social
 
@@ -120,9 +116,7 @@ class PublisherManager:
                 base_url=str(wordpress_cfg.get("base_url", "") or ""),
                 username=str(wordpress_cfg.get("username", "") or ""),
                 app_password=str(
-                    wordpress_cfg.get("app_password")
-                    or wordpress_cfg.get("password")
-                    or ""
+                    wordpress_cfg.get("app_password") or wordpress_cfg.get("password") or ""
                 ),
                 status=str(wordpress_cfg.get("status", "publish") or "publish"),
             ),
@@ -189,7 +183,9 @@ class PublisherManager:
             latest[job.platform] = job
         scoped = [
             PublicationResult(
-                status=job.status if job.status in {"published", "failed", "retry", "pending"} else "failed",
+                status=job.status
+                if job.status in {"published", "failed", "retry", "pending"}
+                else "failed",
                 platform=job.platform,
                 url=job.result_url,
                 published_at=job.published_at,
@@ -315,6 +311,4 @@ class PublisherManager:
 
     def telegram_published(self, results: list[PublicationResult] | None = None) -> bool:
         items = results if results is not None else self.last_results
-        return any(
-            item.platform == "telegram" and item.status == "published" for item in items
-        )
+        return any(item.platform == "telegram" and item.status == "published" for item in items)

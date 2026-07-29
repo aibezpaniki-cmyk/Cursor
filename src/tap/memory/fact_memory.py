@@ -72,7 +72,9 @@ class FactMemory:
                 break
         return facts
 
-    def upsert(self, fact: str, source: str = "", confidence: float = 0.5) -> tuple[FactRecord, bool]:
+    def upsert(
+        self, fact: str, source: str = "", confidence: float = 0.5
+    ) -> tuple[FactRecord, bool]:
         text = re.sub(r"\s+", " ", (fact or "").strip())
         if not text:
             raise ValueError("fact is required")

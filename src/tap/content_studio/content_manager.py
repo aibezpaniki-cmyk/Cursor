@@ -88,9 +88,10 @@ class ContentManager:
         self.logger = get_logger()
         self.enabled = bool(enabled)
         self.calendar_frequency = calendar_frequency
-        self.platforms = tuple(
-            p for p in (platforms or STUDIO_PLATFORMS) if p in STUDIO_PLATFORMS or p == "x"
-        ) or STUDIO_PLATFORMS
+        self.platforms = (
+            tuple(p for p in (platforms or STUDIO_PLATFORMS) if p in STUDIO_PLATFORMS or p == "x")
+            or STUDIO_PLATFORMS
+        )
 
         self.platform_adapter = PlatformAdapter()
         self.style_adapter = StyleAdapter()
@@ -132,11 +133,15 @@ class ContentManager:
         topic = str(meta.get("topic", "") or (tags[0] if tags else "general"))
 
         headlines = self.headline_generator.generate(title, text, topic=topic, limit=5)
-        best_headline = headlines[0] if headlines else HeadlineCandidate(
-            text=title or "Untitled",
-            ctr_score=40.0,
-            style="fallback",
-            reasons=[],
+        best_headline = (
+            headlines[0]
+            if headlines
+            else HeadlineCandidate(
+                text=title or "Untitled",
+                ctr_score=40.0,
+                style="fallback",
+                reasons=[],
+            )
         )
         seo = self.seo_optimizer.optimize(
             title=best_headline.text,
@@ -292,9 +297,7 @@ class ContentManager:
                 p for p in image_prompts if p.aspect_ratio in {"1:1", "9:16"}
             ] or image_prompts
         elif platform in {"wordpress", "dzen"}:
-            image_prompts = [
-                p for p in image_prompts if p.aspect_ratio == "16:9"
-            ] or image_prompts
+            image_prompts = [p for p in image_prompts if p.aspect_ratio == "16:9"] or image_prompts
 
         quality = self.quality_optimizer.evaluate(
             title=headline.text or title,
@@ -335,6 +338,7 @@ class ContentManager:
 
     def stats(self) -> dict[str, Any]:
         """Analytics → Content Studio section payload."""
+
         def _avg(values: list[float]) -> float:
             return round(sum(values) / len(values), 2) if values else 0.0
 
@@ -345,12 +349,9 @@ class ContentManager:
             "versions": self._versions_built,
             "platforms": list(self.platforms),
             "ctr_forecast": _avg(self._ctr_scores) or (last.ctr_forecast if last else 0.0),
-            "headline_score": _avg(self._headline_scores)
-            or (last.headline_score if last else 0.0),
+            "headline_score": _avg(self._headline_scores) or (last.headline_score if last else 0.0),
             "cta_score": _avg(self._cta_scores) or (last.cta_score if last else 0.0),
             "recommendations": list(last.recommendations) if last else [],
-            "recommendation_rate": _avg(
-                [float(x) for x in self._recommendation_counts]
-            ),
+            "recommendation_rate": _avg([float(x) for x in self._recommendation_counts]),
             "last": last.analytics if last else {},
         }

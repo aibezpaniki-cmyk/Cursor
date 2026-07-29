@@ -17,11 +17,7 @@ _MD_RE = re.compile(
     re.MULTILINE,
 )
 _EMOJI_RE = re.compile(
-    "["
-    "\U0001F300-\U0001FAFF"
-    "\U00002700-\U000027BF"
-    "\U0001F1E0-\U0001F1FF"
-    "]+",
+    "[" "\U0001f300-\U0001faff" "\U00002700-\U000027bf" "\U0001f1e0-\U0001f1ff" "]+",
     flags=re.UNICODE,
 )
 _SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+")
@@ -67,9 +63,7 @@ class QualityChecker:
         self.duplicate_detector = duplicate_detector
         self.minimum_quality_score = int(minimum_quality_score)
         self.forbidden_words = [
-            str(word).strip().lower()
-            for word in (forbidden_words or [])
-            if str(word).strip()
+            str(word).strip().lower() for word in (forbidden_words or []) if str(word).strip()
         ]
         self.logger = get_logger()
 
@@ -105,18 +99,14 @@ class QualityChecker:
             emoji_count = len(_EMOJI_RE.findall(body))
             emoji_ratio = emoji_count / max(len(body), 1)
             if emoji_count > self.MAX_EMOJI or emoji_ratio > self.MAX_EMOJI_RATIO:
-                warnings.append(
-                    f"too many emoji (count={emoji_count}, ratio={emoji_ratio:.2%})"
-                )
+                warnings.append(f"too many emoji (count={emoji_count}, ratio={emoji_ratio:.2%})")
                 score -= 10
 
             letters = [ch for ch in body if ch.isalpha()]
             if letters:
                 upper_ratio = sum(1 for ch in letters if ch.isupper()) / len(letters)
                 if upper_ratio > self.MAX_UPPER_RATIO:
-                    warnings.append(
-                        f"too many uppercase letters ({upper_ratio:.0%})"
-                    )
+                    warnings.append(f"too many uppercase letters ({upper_ratio:.0%})")
                     score -= 10
 
             urls = _URL_RE.findall(body)
@@ -135,9 +125,7 @@ class QualityChecker:
             lowered = body.lower()
             hit_words = [word for word in self.forbidden_words if word in lowered]
             if hit_words:
-                errors.append(
-                    f"forbidden words: {', '.join(sorted(set(hit_words)))}"
-                )
+                errors.append(f"forbidden words: {', '.join(sorted(set(hit_words)))}")
                 score -= 30
 
         duplicates, dup_reason = self.duplicate_detector.check_duplicate(
@@ -160,13 +148,10 @@ class QualityChecker:
         score = max(0, min(100, int(score)))
         if score < self.minimum_quality_score:
             errors.append(
-                f"quality score below minimum "
-                f"({score} < {self.minimum_quality_score})"
+                f"quality score below minimum " f"({score} < {self.minimum_quality_score})"
             )
 
-        valid = (not errors) and (not duplicates) and (
-            score >= self.minimum_quality_score
-        )
+        valid = (not errors) and (not duplicates) and (score >= self.minimum_quality_score)
 
         report = QualityReport(
             valid=valid,

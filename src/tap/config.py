@@ -49,18 +49,15 @@ class Config:
 
         self.bot_token: str = str(self._data["BOT_TOKEN"]).strip()
         self.channel_id: str = str(self._data["CHANNEL_ID"]).strip()
-        self.timezone: str = str(
-            self._data.get("TIMEZONE", self.DEFAULTS["TIMEZONE"])
-        ).strip()
-        self.log_level: str = str(
-            self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])
-        ).strip().upper()
-        self.rss_feeds: list[str] = self._parse_rss_feeds(
-            self._data.get("RSS_FEEDS", [])
+        self.timezone: str = str(self._data.get("TIMEZONE", self.DEFAULTS["TIMEZONE"])).strip()
+        self.log_level: str = (
+            str(self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])).strip().upper()
         )
-        self.ai_provider: str = str(
-            self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
-        ).strip().lower() or self.DEFAULTS["ai_provider"]
+        self.rss_feeds: list[str] = self._parse_rss_feeds(self._data.get("RSS_FEEDS", []))
+        self.ai_provider: str = (
+            str(self._data.get("ai_provider", self.DEFAULTS["ai_provider"])).strip().lower()
+            or self.DEFAULTS["ai_provider"]
+        )
         self.ai_providers: dict[str, Any] = self._parse_ai_providers(
             self._data.get("AI_PROVIDERS", {})
         )
@@ -113,12 +110,8 @@ class Config:
             default_timeout=30,
             require_api_key=False,
         )
-        self.publishers: dict[str, Any] = self._parse_publishers(
-            self._data.get("PUBLISHERS", {})
-        )
-        self.publish_max_attempts: int = int(
-            self._data.get("publish_max_attempts", 3) or 3
-        )
+        self.publishers: dict[str, Any] = self._parse_publishers(self._data.get("PUBLISHERS", {}))
+        self.publish_max_attempts: int = int(self._data.get("publish_max_attempts", 3) or 3)
         self.publish_retry_base_delay: float = float(
             self._data.get("publish_retry_base_delay", 30) or 30
         )
@@ -142,14 +135,12 @@ class Config:
             ) from exc
         except OSError as exc:
             raise ConfigError(
-                f"Unable to read config file: {self.path}\n"
-                f"System error: {exc}"
+                f"Unable to read config file: {self.path}\n" f"System error: {exc}"
             ) from exc
 
         if not isinstance(data, dict):
             raise ConfigError(
-                f"Config root must be a JSON object (got {type(data).__name__}): "
-                f"{self.path}"
+                f"Config root must be a JSON object (got {type(data).__name__}): " f"{self.path}"
             )
 
         return data
@@ -178,39 +169,28 @@ class Config:
                 "Replace it with a real token from @BotFather."
             )
 
-        log_level = str(
-            self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])
-        ).strip().upper()
+        log_level = str(self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])).strip().upper()
         allowed_levels = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}
         if log_level not in allowed_levels:
             allowed = ", ".join(sorted(allowed_levels))
-            raise ConfigError(
-                f"Invalid LOG_LEVEL: {log_level!r}\n"
-                f"Allowed values: {allowed}"
-            )
+            raise ConfigError(f"Invalid LOG_LEVEL: {log_level!r}\n" f"Allowed values: {allowed}")
 
         if "RSS_FEEDS" in self._data and not isinstance(self._data["RSS_FEEDS"], list):
-            raise ConfigError(
-                "RSS_FEEDS must be a JSON array of feed URLs.\n"
-                f"File: {self.path}"
-            )
+            raise ConfigError("RSS_FEEDS must be a JSON array of feed URLs.\n" f"File: {self.path}")
 
-        ai_provider = str(
-            self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
-        ).strip().lower() or self.DEFAULTS["ai_provider"]
+        ai_provider = (
+            str(self._data.get("ai_provider", self.DEFAULTS["ai_provider"])).strip().lower()
+            or self.DEFAULTS["ai_provider"]
+        )
         if ai_provider not in self.ALLOWED_AI_MODES:
             allowed = ", ".join(sorted(self.ALLOWED_AI_MODES))
             raise ConfigError(
-                f"Invalid ai_provider: {ai_provider!r}\n"
-                f"Allowed values: {allowed}"
+                f"Invalid ai_provider: {ai_provider!r}\n" f"Allowed values: {allowed}"
             )
 
-        if "AI_PROVIDERS" in self._data and not isinstance(
-            self._data["AI_PROVIDERS"], dict
-        ):
+        if "AI_PROVIDERS" in self._data and not isinstance(self._data["AI_PROVIDERS"], dict):
             raise ConfigError(
-                "AI_PROVIDERS must be a JSON object of provider settings.\n"
-                f"File: {self.path}"
+                "AI_PROVIDERS must be a JSON object of provider settings.\n" f"File: {self.path}"
             )
 
         for section in ("FIRECRAWL", "SCRAPECREATORS", "HTML"):
@@ -222,17 +202,11 @@ class Config:
 
         if "PUBLISHERS" in self._data and not isinstance(self._data["PUBLISHERS"], dict):
             raise ConfigError(
-                "PUBLISHERS must be a JSON object of platform settings.\n"
-                f"File: {self.path}"
+                "PUBLISHERS must be a JSON object of platform settings.\n" f"File: {self.path}"
             )
 
-        if "CONTENT_STUDIO" in self._data and not isinstance(
-            self._data["CONTENT_STUDIO"], dict
-        ):
-            raise ConfigError(
-                "CONTENT_STUDIO must be a JSON object.\n"
-                f"File: {self.path}"
-            )
+        if "CONTENT_STUDIO" in self._data and not isinstance(self._data["CONTENT_STUDIO"], dict):
+            raise ConfigError("CONTENT_STUDIO must be a JSON object.\n" f"File: {self.path}")
 
     @staticmethod
     def _as_bool(value: Any) -> bool:
@@ -392,10 +366,7 @@ class Config:
                     safe[key] = self._mask_secret(str(safe[key]))
             return safe
 
-        publishers = {
-            name: mask_publisher(settings)
-            for name, settings in self.publishers.items()
-        }
+        publishers = {name: mask_publisher(settings) for name, settings in self.publishers.items()}
 
         return {
             "BOT_TOKEN": masked,

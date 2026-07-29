@@ -26,7 +26,9 @@ class AgentHelpersTest(unittest.TestCase):
         self.assertEqual(detect_language("Headline", "English body text here"), "en")
 
     def test_extract_keywords(self) -> None:
-        words = extract_keywords("ChatGPT нейросети", "ChatGPT помогает писать тексты про нейросети")
+        words = extract_keywords(
+            "ChatGPT нейросети", "ChatGPT помогает писать тексты про нейросети"
+        )
         self.assertTrue(words)
         self.assertIn("chatgpt", [w.lower() for w in words])
 

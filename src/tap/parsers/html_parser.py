@@ -59,9 +59,7 @@ class HtmlParser(BaseParser):
             raise ParserError(f"HtmlParser request failed: {exc}") from exc
 
         if response.status_code >= 400:
-            raise ParserError(
-                f"HtmlParser HTTP {response.status_code} for {target}"
-            )
+            raise ParserError(f"HtmlParser HTTP {response.status_code} for {target}")
 
         html = response.text or ""
         if not html.strip():
@@ -72,10 +70,9 @@ class HtmlParser(BaseParser):
         title = _meta_content(soup, ("og:title", "twitter:title")) or _clean(
             soup.title.string if soup.title else ""
         )
-        author = (
-            _meta_content(soup, ("author", "article:author", "og:article:author"))
-            or _rel_author(soup)
-        )
+        author = _meta_content(
+            soup, ("author", "article:author", "og:article:author")
+        ) or _rel_author(soup)
         published_at = _meta_content(
             soup,
             (
@@ -97,9 +94,7 @@ class HtmlParser(BaseParser):
             document = Document(html)
             summary_html = document.summary(html_partial=True) or ""
             readable_title = _clean(document.title() or "")
-            if readable_title and (
-                not title or len(readable_title) > len(title)
-            ):
+            if readable_title and (not title or len(readable_title) > len(title)):
                 title = readable_title
             content_soup = BeautifulSoup(summary_html, "lxml")
             content = _clean(content_soup.get_text("\n", strip=True))
@@ -114,9 +109,7 @@ class HtmlParser(BaseParser):
         if not language:
             language = _guess_language(f"{title} {content}")
 
-        description = _meta_content(
-            soup, ("description", "og:description", "twitter:description")
-        )
+        description = _meta_content(soup, ("description", "og:description", "twitter:description"))
         return ParsedArticle(
             title=title,
             content=content,
@@ -140,9 +133,7 @@ def _clean(value: Any) -> str:
 
 def _meta_content(soup: BeautifulSoup, names: tuple[str, ...]) -> str:
     for name in names:
-        tag = soup.find("meta", attrs={"property": name}) or soup.find(
-            "meta", attrs={"name": name}
-        )
+        tag = soup.find("meta", attrs={"property": name}) or soup.find("meta", attrs={"name": name})
         if tag and tag.get("content"):
             return _clean(tag.get("content"))
     return ""

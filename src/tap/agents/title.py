@@ -27,9 +27,9 @@ class TitleAgent(BaseAgent):
 
         original_text = publication.text
         result = context.provider_manager.rewrite(publication, prompt="title")
-        context.extras["ai_time_total"] = float(
-            context.extras.get("ai_time_total", 0.0)
-        ) + float(context.provider_manager.last_duration or 0.0)
+        context.extras["ai_time_total"] = float(context.extras.get("ai_time_total", 0.0)) + float(
+            context.provider_manager.last_duration or 0.0
+        )
         if context.provider_manager.last_provider:
             context.extras["ai_provider"] = context.provider_manager.last_provider
             context.extras["ai_model"] = context.provider_manager.last_model

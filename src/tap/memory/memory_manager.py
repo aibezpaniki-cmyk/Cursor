@@ -75,9 +75,7 @@ class MemoryManager:
         memory_report.entities_updated = len(entities)
         # Approximate new entities: mentions == 1 after upsert of brand-new rows is hard;
         # count via created flags by re-checking first_seen == last_seen and mentions == 1
-        memory_report.new_entities = sum(
-            1 for item in entities if item.mentions <= 1
-        )
+        memory_report.new_entities = sum(1 for item in entities if item.mentions <= 1)
 
         relations = self.knowledge_graph.update_from_entities(entities, text=blob)
         memory_report.relations_created = len(relations)

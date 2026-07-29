@@ -61,8 +61,7 @@ class InstagramPublisher(SocialPublisher):
         }
         if post.format == "reels":
             self.social_logger.info(
-                "InstagramPublisher: Reels interface selected "
-                "(caption/hashtags/alt_text ready)"
+                "InstagramPublisher: Reels interface selected " "(caption/hashtags/alt_text ready)"
             )
         if self.endpoint:
             return super()._send(post)
@@ -90,9 +89,7 @@ class InstagramPublisher(SocialPublisher):
 
         create = requests.post(media_url, data=params, timeout=self.timeout)
         if create.status_code >= 400:
-            raise RuntimeError(
-                f"media create HTTP {create.status_code}: {create.text[:300]}"
-            )
+            raise RuntimeError(f"media create HTTP {create.status_code}: {create.text[:300]}")
         creation = create.json() if create.content else {}
         creation_id = str((creation or {}).get("id") or "")
         if not creation_id:
@@ -104,9 +101,7 @@ class InstagramPublisher(SocialPublisher):
             timeout=self.timeout,
         )
         if publish.status_code >= 400:
-            raise RuntimeError(
-                f"media publish HTTP {publish.status_code}: {publish.text[:300]}"
-            )
+            raise RuntimeError(f"media publish HTTP {publish.status_code}: {publish.text[:300]}")
         data = publish.json() if publish.content else {}
         media_id = str((data or {}).get("id") or creation_id)
         return f"instagram://media/{media_id}"

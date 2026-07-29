@@ -103,9 +103,7 @@ class SocialPublisher(BasePublisher):
             timeout=self.timeout,
         )
         if response.status_code >= 400:
-            raise RuntimeError(
-                f"HTTP {response.status_code}: {response.text[:300]}"
-            )
+            raise RuntimeError(f"HTTP {response.status_code}: {response.text[:300]}")
         try:
             data = response.json()
         except ValueError:

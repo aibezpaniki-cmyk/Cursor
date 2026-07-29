@@ -87,38 +87,17 @@ class FirecrawlParser(BaseParser):
             data = {}
 
         metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-        title = str(
-            metadata.get("title")
-            or data.get("title")
-            or ""
-        ).strip()
-        content = str(
-            data.get("markdown")
-            or data.get("content")
-            or data.get("html")
-            or ""
-        ).strip()
-        author = str(
-            metadata.get("author")
-            or metadata.get("og:author")
-            or ""
-        ).strip()
+        title = str(metadata.get("title") or data.get("title") or "").strip()
+        content = str(data.get("markdown") or data.get("content") or data.get("html") or "").strip()
+        author = str(metadata.get("author") or metadata.get("og:author") or "").strip()
         published_at = str(
             metadata.get("publishedTime")
             or metadata.get("published_at")
             or metadata.get("article:published_time")
             or ""
         ).strip()
-        language = str(
-            metadata.get("language")
-            or metadata.get("lang")
-            or ""
-        ).strip()
-        source_url = str(
-            metadata.get("sourceURL")
-            or metadata.get("url")
-            or url
-        ).strip() or url
+        language = str(metadata.get("language") or metadata.get("lang") or "").strip()
+        source_url = str(metadata.get("sourceURL") or metadata.get("url") or url).strip() or url
 
         images: list[str] = []
         for key in ("ogImage", "og:image", "image"):

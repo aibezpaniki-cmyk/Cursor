@@ -99,8 +99,7 @@ class Processor:
 
             if not publication.url:
                 self.logger.error(
-                    "Processor.process failed: publication url is empty "
-                    "(source=%s, title=%s)",
+                    "Processor.process failed: publication url is empty " "(source=%s, title=%s)",
                     publication.source,
                     publication.title,
                 )

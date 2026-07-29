@@ -45,10 +45,14 @@ class AgentManager:
         self.context = context
         self.collect_stage = CollectStage()
         self.normalize_stage = NormalizeStage()
-        self.agents: list[BaseAgent] = list(agents) if agents is not None else self.default_agents(
-            topic_detector=context.topic_detector,
-            research_manager=context.research_manager,
-            memory_manager=context.memory_manager,
+        self.agents: list[BaseAgent] = (
+            list(agents)
+            if agents is not None
+            else self.default_agents(
+                topic_detector=context.topic_detector,
+                research_manager=context.research_manager,
+                memory_manager=context.memory_manager,
+            )
         )
 
     @staticmethod

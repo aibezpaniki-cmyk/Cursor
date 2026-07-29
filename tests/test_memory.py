@@ -58,9 +58,7 @@ class EntityResolverTests(unittest.TestCase):
             manager = MemoryManager(db_path=Path(tmp) / "memory.db")
             self.assertTrue(manager.initialize())
             resolver = EntityResolver(manager.entity_store)
-            entities = resolver.resolve_mentions(
-                "Open AI released ChatGPT and GPT-4, then GPT-5."
-            )
+            entities = resolver.resolve_mentions("Open AI released ChatGPT and GPT-4, then GPT-5.")
             names = {item.canonical_name for item in entities}
             self.assertTrue({"OpenAI", "ChatGPT", "GPT-4", "GPT-5"} & names)
             openai = manager.entity_store.resolve_alias("Open AI")

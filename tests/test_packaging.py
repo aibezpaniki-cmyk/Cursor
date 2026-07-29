@@ -45,6 +45,15 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue(config.bot_token)
         self.assertTrue(config.channel_id)
         self.assertIn(config.ai_provider, Config.ALLOWED_AI_MODES)
+        safe = config.as_dict()
+        self.assertIn("BOT_TOKEN", safe)
+        self.assertIn("AI_PROVIDERS", safe)
+
+    def test_project_root_getattr_lazy(self) -> None:
+        import tap.paths as paths_mod
+
+        root = paths_mod.PROJECT_ROOT
+        self.assertTrue((root / "pyproject.toml").is_file())
 
     def test_console_script_entrypoint_resolvable(self) -> None:
         from tap.main import main

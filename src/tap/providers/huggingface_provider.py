@@ -83,9 +83,7 @@ class HuggingFaceProvider(BaseProvider):
             raise RuntimeError(f"huggingface: request failed: {exc}") from exc
 
         if response.status_code >= 400:
-            raise RuntimeError(
-                f"huggingface: HTTP {response.status_code}: {response.text[:500]}"
-            )
+            raise RuntimeError(f"huggingface: HTTP {response.status_code}: {response.text[:500]}")
 
         try:
             data = response.json()

@@ -44,9 +44,7 @@ class MemoryAgent(BaseAgent):
             content=publication.text or "",
             research=context.research,
             provider=str(context.extras.get("ai_provider", "") or ""),
-            quality_score=float(
-                getattr(context.quality_report, "score", 0) or 0
-            ),
+            quality_score=float(getattr(context.quality_report, "score", 0) or 0),
             metadata=dict(publication.metadata or {}),
         )
         memory_report, memory_context = manager.process(report)

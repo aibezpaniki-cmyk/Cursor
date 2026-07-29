@@ -53,7 +53,7 @@ def normalize_title(value: str, max_len: int) -> str:
     text = (value or "").strip().strip('"').strip("'").strip()
     if len(text) <= max_len:
         return text
-    clipped = text[: max_len].rstrip()
+    clipped = text[:max_len].rstrip()
     if " " in clipped:
         clipped = clipped.rsplit(" ", 1)[0]
     return clipped.rstrip(".,;:-")

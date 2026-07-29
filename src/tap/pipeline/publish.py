@@ -139,9 +139,7 @@ class PublishStage(PipelineStage):
         uniqueness = float(getattr(report, "uniqueness", 100.0) or 100.0)
         duplicate_score = round(max(0.0, (100.0 - uniqueness) / 100.0), 4)
         rewrite_time = float(
-            context.extras.get("rewrite_time")
-            or context.extras.get("ai_time_total")
-            or 0.0
+            context.extras.get("rewrite_time") or context.extras.get("ai_time_total") or 0.0
         )
 
         return history.add(

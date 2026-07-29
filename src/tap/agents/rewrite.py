@@ -51,13 +51,11 @@ class RewriteAgent(BaseAgent):
         context.extras["ai_provider"] = manager.last_provider or context.extras.get(
             "ai_provider", ""
         )
-        context.extras["ai_model"] = manager.last_model or context.extras.get(
-            "ai_model", ""
-        )
+        context.extras["ai_model"] = manager.last_model or context.extras.get("ai_model", "")
         context.extras["rewrite_time"] = float(manager.last_duration or 0.0)
-        context.extras["ai_time_total"] = float(
-            context.extras.get("ai_time_total", 0.0)
-        ) + float(manager.last_duration or 0.0)
+        context.extras["ai_time_total"] = float(context.extras.get("ai_time_total", 0.0)) + float(
+            manager.last_duration or 0.0
+        )
 
         data = {
             "provider": manager.last_provider or "",

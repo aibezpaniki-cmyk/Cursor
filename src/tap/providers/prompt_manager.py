@@ -16,9 +16,7 @@ class PromptNotFoundError(FileNotFoundError):
     def __init__(self, name: str, path: Path) -> None:
         self.name = name
         self.path = path
-        super().__init__(
-            f"Prompt not found: {name!r}. Expected file: {path}"
-        )
+        super().__init__(f"Prompt not found: {name!r}. Expected file: {path}")
 
 
 @dataclass(slots=True)

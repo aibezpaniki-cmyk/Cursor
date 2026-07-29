@@ -116,9 +116,7 @@ DEFAULT_ALIAS_GROUPS: tuple[AliasGroup, ...] = (
     ),
 )
 
-_MULTIWORD_RE = re.compile(
-    r"\b([A-ZА-ЯЁ][\wА-Яа-яЁё+-]*(?:\s+[A-ZА-ЯЁ][\wА-Яа-яЁё+-]*){1,3})\b"
-)
+_MULTIWORD_RE = re.compile(r"\b([A-ZА-ЯЁ][\wА-Яа-яЁё+-]*(?:\s+[A-ZА-ЯЁ][\wА-Яа-яЁё+-]*){1,3})\b")
 _TECH_TOKEN_RE = re.compile(
     r"\b(AI|LLM|GPT-\d+|ChatGPT|OpenAI|DeepSeek|Qwen|Mistral|Claude)\b",
     re.IGNORECASE,
@@ -164,7 +162,9 @@ class EntityResolver:
             )
             if was_created:
                 created += 1
-        self.logger.info("EntityResolver: seeded alias groups=%s new=%s", len(self.alias_groups), created)
+        self.logger.info(
+            "EntityResolver: seeded alias groups=%s new=%s", len(self.alias_groups), created
+        )
         return created
 
     def canonical_name_for(self, text: str) -> str:

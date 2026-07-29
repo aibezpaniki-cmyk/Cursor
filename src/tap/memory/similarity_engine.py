@@ -126,9 +126,7 @@ class SimilarityEngine:
             content=content,
             limit=20,
         )
-        duplicates = [
-            hit for hit in similar if hit.score >= self.duplicate_threshold
-        ]
+        duplicates = [hit for hit in similar if hit.score >= self.duplicate_threshold]
         self.logger.info(
             "SimilarityEngine: duplicates_found=%s url=%s",
             len(duplicates),

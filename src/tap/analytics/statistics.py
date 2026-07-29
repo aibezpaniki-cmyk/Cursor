@@ -79,9 +79,7 @@ class Statistics:
         publications = len(records)
         quality_scores = [record.quality_score for record in records]
         rewrite_times = [record.rewrite_time for record in records if record.rewrite_time > 0]
-        providers = Counter(
-            (record.provider or "unknown") for record in records if record.provider
-        )
+        providers = Counter((record.provider or "unknown") for record in records if record.provider)
         topics = Counter((record.topic or "Другое") for record in records)
 
         # Prefer cumulative counters from history + latest run skips/dupes.
@@ -91,13 +89,9 @@ class Statistics:
         errors = int(run.get("errors", 0))
 
         attempted = publications + skips + rejections + errors
-        success_rate = (
-            round((publications / attempted) * 100.0, 2) if attempted else 0.0
-        )
+        success_rate = round((publications / attempted) * 100.0, 2) if attempted else 0.0
 
-        style_metrics = self.style_analyzer.analyze_texts(
-            [record.content for record in records]
-        )
+        style_metrics = self.style_analyzer.analyze_texts([record.content for record in records])
 
         memory_section = self._memory_section(run)
         platforms_section = self._platforms_section()
@@ -110,12 +104,8 @@ class Statistics:
             rejections=rejections,
             errors=errors,
             success_rate=success_rate,
-            avg_quality_score=(
-                round(mean(quality_scores), 2) if quality_scores else 0.0
-            ),
-            avg_rewrite_time=(
-                round(mean(rewrite_times), 3) if rewrite_times else 0.0
-            ),
+            avg_quality_score=(round(mean(quality_scores), 2) if quality_scores else 0.0),
+            avg_rewrite_time=(round(mean(rewrite_times), 3) if rewrite_times else 0.0),
             provider_usage=dict(providers),
             topics=dict(topics),
             style=style_metrics.to_dict(),
@@ -202,9 +192,7 @@ class Statistics:
             published = int(values.get("published", 0) or 0)
             failed = int(values.get("failed", 0) or 0)
             total = published + failed
-            success_rate[name] = (
-                round((published / total) * 100.0, 2) if total else 0.0
-            )
+            success_rate[name] = round((published / total) * 100.0, 2) if total else 0.0
             avg_duration[name] = float(values.get("avg_duration", 0.0) or 0.0)
         section["success_rate"] = success_rate
         section["avg_duration"] = avg_duration

@@ -54,11 +54,7 @@ class ResearchReport:
             keywords=[str(item) for item in keywords if str(item).strip()],
             author=str(article.get("author", "") or ""),
             published_at=str(article.get("published_at", "") or ""),
-            images=[
-                str(item)
-                for item in (article.get("images") or [])
-                if str(item).strip()
-            ],
+            images=[str(item) for item in (article.get("images") or []) if str(item).strip()],
             provider=provider or "",
             quality_score=float(quality_score or 0.0),
             metadata=dict(metadata or {}),

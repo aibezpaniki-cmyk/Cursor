@@ -54,9 +54,7 @@ class QualityAgent(BaseAgent):
             return self._ok(message="duplicates detected", data=data)
 
         if not report.valid:
-            context.abort(
-                f"quality: valid=false score={report.score}"
-            )
+            context.abort(f"quality: valid=false score={report.score}")
             context.stats["rejected"] += 1
             self.logger.warning(
                 "QualityAgent: rejected %s score=%s errors=%s",

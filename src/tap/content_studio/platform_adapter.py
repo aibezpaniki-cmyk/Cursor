@@ -267,14 +267,19 @@ class PlatformAdapter(BaseAdapter):
         if cta:
             parts.append("")
             parts.append(cta)
-        if url and profile.allow_links and profile.name in {
-            "telegram",
-            "vk",
-            "facebook",
-            "youtube_community",
-            "dzen",
-            "wordpress",
-        }:
+        if (
+            url
+            and profile.allow_links
+            and profile.name
+            in {
+                "telegram",
+                "vk",
+                "facebook",
+                "youtube_community",
+                "dzen",
+                "wordpress",
+            }
+        ):
             parts.append("")
             parts.append(url)
         text = "\n".join(parts).strip()

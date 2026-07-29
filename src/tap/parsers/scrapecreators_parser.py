@@ -46,9 +46,7 @@ class ScrapeCreatorsParser(BaseParser):
 
         endpoint_path = self._route_for(target)
         if not endpoint_path:
-            raise ParserError(
-                f"ScrapeCreatorsParser: unsupported host for url={target}"
-            )
+            raise ParserError(f"ScrapeCreatorsParser: unsupported host for url={target}")
 
         base = (self.base_url or self.DEFAULT_BASE).rstrip("/")
         endpoint = f"{base}{endpoint_path}"
@@ -68,8 +66,7 @@ class ScrapeCreatorsParser(BaseParser):
 
         if response.status_code >= 400:
             raise ParserError(
-                f"ScrapeCreatorsParser HTTP {response.status_code}: "
-                f"{response.text[:300]}"
+                f"ScrapeCreatorsParser HTTP {response.status_code}: " f"{response.text[:300]}"
             )
 
         try:
@@ -175,9 +172,7 @@ class ScrapeCreatorsParser(BaseParser):
             metadata={
                 "parser": self.name,
                 "endpoint": endpoint_path,
-                "platform": endpoint_path.strip("/").split("/")[1]
-                if "/" in endpoint_path
-                else "",
+                "platform": endpoint_path.strip("/").split("/")[1] if "/" in endpoint_path else "",
             },
         )
 

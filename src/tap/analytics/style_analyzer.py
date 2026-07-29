@@ -10,11 +10,7 @@ from tap.logger import get_logger
 _SENTENCE_RE = re.compile(r"[^.!?…]+[.!?…]+|[^.!?…]+$")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _EMOJI_RE = re.compile(
-    "["
-    "\U0001F300-\U0001FAFF"
-    "\U00002700-\U000027BF"
-    "\U0001F1E0-\U0001F1FF"
-    "]+",
+    "[" "\U0001f300-\U0001faff" "\U00002700-\U000027bf" "\U0001f1e0-\U0001f1ff" "]+",
     flags=re.UNICODE,
 )
 
@@ -67,9 +63,7 @@ class StyleAnalyzer:
 
             letters = [ch for ch in text if ch.isalpha()]
             if letters:
-                caps_freqs.append(
-                    sum(1 for ch in letters if ch.isupper()) / len(letters)
-                )
+                caps_freqs.append(sum(1 for ch in letters if ch.isupper()) / len(letters))
             else:
                 caps_freqs.append(0.0)
 

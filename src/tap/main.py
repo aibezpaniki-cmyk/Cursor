@@ -15,7 +15,7 @@ from tap.database import Database
 from tap.logger import setup_logger
 from tap.memory import MemoryManager
 from tap.parsers import ParserManager, ResearchManager
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 from tap.pipeline.base import PipelineContext
 from tap.pipeline.manager import PipelineManager
 from tap.providers.provider_manager import ProviderManager
@@ -23,11 +23,15 @@ from tap.publishers import PublisherManager
 from tap.quality.duplicate_detector import DuplicateDetector
 from tap.quality.quality_checker import QualityChecker
 
-ROOT = PROJECT_ROOT
-
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="telegram-ai-publisher")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to config.json (default: <project-root>/config/config.json)",
+    )
     parser.add_argument(
         "--stats",
         action="store_true",
@@ -53,17 +57,19 @@ def build_analytics(root: Path, db_path: Path) -> AnalyticsService:
 def build_runtime(
     config: Config,
     analytics: AnalyticsService,
+    *,
+    root: Path,
 ) -> tuple[Any, ...] | int:
     """
     Shared service bootstrap for pipeline and agents.
 
     Returns services tuple on success, or an int exit code on failure.
     """
-    logger = setup_logger(log_level=config.log_level, log_dir=ROOT / "logs")
+    logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
     logger.info("Starting telegram-ai-publisher")
     logger.info("Config loaded: %s", config.as_dict())
 
-    db_path = ROOT / "data" / "publisher.db"
+    db_path = root / "data" / "publisher.db"
     database = Database(db_path)
     if not database.initialize():
         logger.error("Database initialization failed.")
@@ -97,7 +103,7 @@ def build_runtime(
         bot_token=config.bot_token,
         channel_id=config.channel_id,
         telegram_client=publisher,
-        queue_db_path=ROOT / "data" / "queue.db",
+        queue_db_path=root / "data" / "queue.db",
         max_attempts=config.publish_max_attempts,
         base_delay_seconds=config.publish_retry_base_delay,
     )
@@ -108,16 +114,16 @@ def build_runtime(
 
     provider_manager = ProviderManager(
         ai_providers=config.ai_providers,
-        prompts_dir=ROOT / "prompts",
+        prompts_dir=root / "prompts",
     )
     parser_manager = ParserManager(
         firecrawl=config.firecrawl,
         scrapecreators=config.scrapecreators,
         html=config.html_parser,
-        cache_dir=ROOT / "cache",
+        cache_dir=root / "cache",
     )
     research_manager = ResearchManager(parser_manager)
-    memory_manager = MemoryManager(db_path=ROOT / "data" / "memory.db")
+    memory_manager = MemoryManager(db_path=root / "data" / "memory.db")
     if not memory_manager.initialize():
         logger.error("MemoryManager initialization failed.")
         return 1
@@ -146,8 +152,8 @@ def build_runtime(
     )
 
 
-def run_stats(config: Config, analytics: AnalyticsService) -> int:
-    logger = setup_logger(log_level=config.log_level, log_dir=ROOT / "logs")
+def run_stats(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
+    logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
     if not analytics.initialize():
         logger.error("Analytics initialization failed.")
         return 1
@@ -156,8 +162,8 @@ def run_stats(config: Config, analytics: AnalyticsService) -> int:
     return 0
 
 
-def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
-    runtime = build_runtime(config, analytics)
+def run_pipeline(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
+    runtime = build_runtime(config, analytics, root=root)
     if isinstance(runtime, int):
         return runtime
     (
@@ -198,8 +204,8 @@ def run_pipeline(config: Config, analytics: AnalyticsService) -> int:
     return 1 if stats.get("errors") else 0
 
 
-def run_agents(config: Config, analytics: AnalyticsService) -> int:
-    runtime = build_runtime(config, analytics)
+def run_agents(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
+    runtime = build_runtime(config, analytics, root=root)
     if isinstance(runtime, int):
         return runtime
     (
@@ -263,9 +269,20 @@ def _log_run_summary(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    config_path = ROOT / "config" / "config.json"
-    log_dir = ROOT / "logs"
-    db_path = ROOT / "data" / "publisher.db"
+    try:
+        root = resolve_project_root()
+    except FileNotFoundError as exc:
+        logger = setup_logger(log_level="ERROR", log_dir=Path.cwd() / "logs")
+        logger.error("%s", exc)
+        return 1
+
+    config_path = (
+        Path(args.config).expanduser().resolve()
+        if args.config is not None
+        else root / "config" / "config.json"
+    )
+    log_dir = root / "logs"
+    db_path = root / "data" / "publisher.db"
 
     try:
         config = Config(config_path)
@@ -274,12 +291,12 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("Config error:\n%s", exc)
         return 1
 
-    analytics = build_analytics(ROOT, db_path)
+    analytics = build_analytics(root, db_path)
     if args.stats:
-        return run_stats(config, analytics)
+        return run_stats(config, analytics, root=root)
     if args.agents:
-        return run_agents(config, analytics)
-    return run_pipeline(config, analytics)
+        return run_agents(config, analytics, root=root)
+    return run_pipeline(config, analytics, root=root)
 
 
 if __name__ == "__main__":

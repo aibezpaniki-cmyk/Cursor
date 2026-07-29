@@ -106,9 +106,7 @@ class AdapterReadyTests(unittest.TestCase):
 
     def test_dzen_abstraction(self) -> None:
         publisher = DzenPublisher(enabled=True)
-        result = publisher.publish(
-            PublishPayload(title="t", text="c", url="https://example.com")
-        )
+        result = publisher.publish(PublishPayload(title="t", text="c", url="https://example.com"))
         self.assertEqual(result.status, "failed")
         self.assertIn("not fully configured", result.error or "")
 

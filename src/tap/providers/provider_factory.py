@@ -56,9 +56,7 @@ class ProviderFactory:
         if key not in cls.SUPPORTED_PROVIDERS:
             supported = ", ".join(cls.SUPPORTED_PROVIDERS)
             logger.error("Unknown AI provider: %s", key)
-            raise ValueError(
-                f"Unknown AI provider: {key!r}. Supported values: {supported}"
-            )
+            raise ValueError(f"Unknown AI provider: {key!r}. Supported values: {supported}")
 
         if key == "mock":
             logger.info("Using AI provider: mock")
@@ -66,9 +64,7 @@ class ProviderFactory:
 
         if key == "gemini":
             logger.error("AI provider is not implemented yet: gemini")
-            raise NotImplementedError(
-                "AI provider 'gemini' is not implemented yet."
-            )
+            raise NotImplementedError("AI provider 'gemini' is not implemented yet.")
 
         config = ProviderConfig.from_dict(key, settings.get(key, {}))
         if not config.is_ready():

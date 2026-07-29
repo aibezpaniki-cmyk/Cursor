@@ -121,9 +121,7 @@ class ProviderManager:
             return publication
 
         if not self._providers:
-            self.logger.info(
-                "ProviderManager: no providers available, keeping original text"
-            )
+            self.logger.info("ProviderManager: no providers available, keeping original text")
             return publication
 
         for name, provider, config in self._providers:
@@ -166,7 +164,5 @@ class ProviderManager:
                 )
                 continue
 
-        self.logger.warning(
-            "ProviderManager: all providers failed; returning original publication"
-        )
+        self.logger.warning("ProviderManager: all providers failed; returning original publication")
         return publication

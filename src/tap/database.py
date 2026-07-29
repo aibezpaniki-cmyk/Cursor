@@ -172,9 +172,7 @@ class Database:
         """Return the total number of stored publications."""
         try:
             with self._connect() as connection:
-                row = connection.execute(
-                    "SELECT COUNT(*) AS total FROM publications"
-                ).fetchone()
+                row = connection.execute("SELECT COUNT(*) AS total FROM publications").fetchone()
             return int(row["total"]) if row is not None else 0
         except sqlite3.Error as exc:
             self.logger.error("count_publications failed: %s", exc)
