@@ -8,11 +8,20 @@ class PublishError(Exception):
 
     Attributes:
         retryable: whether the operation may be retried safely.
+        uncertain: True when the remote side may have accepted the send
+            (e.g. POST timeout) — queue must treat retries carefully.
     """
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = False,
+        uncertain: bool = False,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.uncertain = uncertain
 
 
 class AuthError(PublishError):
@@ -35,3 +44,15 @@ class TransientError(PublishError):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, retryable=True)
+
+
+class SendUncertainError(PublishError):
+    """POST timed out or the connection dropped mid-send.
+
+    Telegram may have accepted the message; automatic retries risk duplicates.
+    ``retryable=True`` and ``uncertain=True`` — the queue allows at most one
+    retry, then moves the job to ``needs_manual_review``.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, retryable=True, uncertain=True)

@@ -6,13 +6,19 @@ import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from taipu.errors import AuthError, PublishError, RateLimitError, TransientError
+from taipu.errors import (
+    AuthError,
+    PublishError,
+    RateLimitError,
+    SendUncertainError,
+    TransientError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +45,7 @@ _GET_RETRY = Retry(
 
 @dataclass(frozen=True)
 class SendResult:
-    """Successful send result (first message id when text is split)."""
+    """Successful send result for a single Bot API message."""
 
     message_id: int
     chat_id: str
@@ -50,7 +56,12 @@ class SendResult:
 
 
 def split_telegram_text(text: str, limit: int = TELEGRAM_TEXT_LIMIT) -> list[str]:
-    """Split text into chunks no longer than ``limit`` (paragraphs / words)."""
+    """Split text into chunks no longer than ``limit`` (paragraphs / words).
+
+    Callers (``PublisherManager`` / ``PublishStage``) must split before
+    enqueueing; ``TelegramPublisher.send_message`` rejects text longer than
+    the Bot API limit.
+    """
     if len(text) <= limit:
         return [text] if text else [""]
 
@@ -73,14 +84,16 @@ class TelegramPublisher:
     """
     Publish text and photos to a Telegram channel using Bot API.
 
-    Uses ``requests.Session`` with GET-only HTTPAdapter retries, configurable
-    inter-message throttle (default 3s ≈ 20 msg/min per channel), splits text
-    at 4096 / captions at 1024, and raises typed ``PublishError`` subclasses.
+    Uses ``requests.Session`` with GET-only HTTPAdapter retries and a
+    configurable inter-message throttle (default 3s ≈ 20 msg/min per channel).
+
+    Long text must be split by the caller into separate queue items; this
+    client sends one message per call. Caption text longer than 1024 must also
+    be enqueued as a follow-up message (not sent via an internal ``send_message``).
 
     Send retries: only the publication queue (``publish_max_attempts``, default
-    3). Adapter never retries POST. Mid-message 429 is handled inside the part
-    loop (sleep + retry the same part up to 2 times) so earlier parts are not
-    resent.
+    3). Adapter never retries POST. Mid-send 429 is handled inside
+    ``_post_json_with_part_retry`` (sleep + retry the same payload up to 2 times).
     """
 
     API_BASE = "https://api.telegram.org"
@@ -128,15 +141,24 @@ class TelegramPublisher:
     def _mark_sent(self) -> None:
         self._last_send_at = time.monotonic()
 
+    def _raise_post_transport(self, exc: BaseException) -> NoReturn:
+        """Map POST transport failures: timeout/disconnect → uncertain."""
+        if isinstance(exc, requests.Timeout):
+            raise SendUncertainError(f"Telegram POST timeout (possible duplicate): {exc}") from exc
+        if isinstance(exc, requests.ConnectionError):
+            raise SendUncertainError(
+                f"Telegram POST connection aborted (possible duplicate): {exc}"
+            ) from exc
+        raise TransientError(f"Telegram network error: {exc}") from exc
+
     def _post_json(self, method: str, payload: dict[str, Any]) -> dict[str, Any]:
         url = f"{self.base_url}/{method}"
         self._throttle()
+        response: requests.Response
         try:
             response = self._session.post(url, json=payload, timeout=self.timeout)
-        except requests.Timeout as exc:
-            raise TransientError(f"Telegram timeout: {exc}") from exc
-        except requests.RequestException as exc:
-            raise TransientError(f"Telegram network error: {exc}") from exc
+        except (requests.Timeout, requests.ConnectionError, requests.RequestException) as exc:
+            self._raise_post_transport(exc)
         finally:
             self._mark_sent()
         return self._parse_response(response)
@@ -149,12 +171,11 @@ class TelegramPublisher:
     ) -> dict[str, Any]:
         url = f"{self.base_url}/{method}"
         self._throttle()
+        response: requests.Response
         try:
             response = self._session.post(url, data=data, files=files, timeout=self.timeout)
-        except requests.Timeout as exc:
-            raise TransientError(f"Telegram timeout: {exc}") from exc
-        except requests.RequestException as exc:
-            raise TransientError(f"Telegram network error: {exc}") from exc
+        except (requests.Timeout, requests.ConnectionError, requests.RequestException) as exc:
+            self._raise_post_transport(exc)
         finally:
             self._mark_sent()
         return self._parse_response(response)
@@ -221,6 +242,9 @@ class TelegramPublisher:
 
         result = data.get("result")
         if not isinstance(result, dict):
+            # getUpdates returns a list — allow callers to handle via raw path.
+            if isinstance(result, list):
+                return {"_list": result}
             raise TransientError("Telegram response missing result object")
         return result
 
@@ -236,7 +260,7 @@ class TelegramPublisher:
                     raise
                 wait = float(exc.retry_after or 1.0)
                 logger.warning(
-                    "Telegram 429 on %s; sleeping %.1fs then retrying same part " "(%s/%s)",
+                    "Telegram 429 on %s; sleeping %.1fs then retrying same part (%s/%s)",
                     method,
                     wait,
                     attempts,
@@ -252,44 +276,42 @@ class TelegramPublisher:
         disable_web_page_preview: bool = True,
         reply_to_message_id: int | None = None,
     ) -> SendResult:
-        """Send text; long messages are split into a reply chain (4096 limit)."""
+        """Send a single text message (max 4096 chars). Does not split."""
         if not text or not str(text).strip():
             raise PublishError("send_message failed: text is empty", retryable=False)
 
-        parts = split_telegram_text(str(text), TELEGRAM_TEXT_LIMIT)
-        first_id: int | None = None
-        last_id: int | None = reply_to_message_id
-
-        for index, part in enumerate(parts):
-            payload: dict[str, Any] = {
-                "chat_id": self.channel_id,
-                "text": part,
-                "disable_web_page_preview": disable_web_page_preview,
-            }
-            if parse_mode:
-                payload["parse_mode"] = parse_mode
-            if last_id is not None and index > 0:
-                payload["reply_to_message_id"] = last_id
-
-            result = self._post_json_with_part_retry("sendMessage", payload)
-            message_id = int(result["message_id"])
-            if first_id is None:
-                first_id = message_id
-            last_id = message_id
-            logger.info(
-                "Telegram message part %s/%s sent id=%s",
-                index + 1,
-                len(parts),
-                message_id,
+        body = str(text)
+        if len(body) > TELEGRAM_TEXT_LIMIT:
+            raise PublishError(
+                f"send_message failed: text length {len(body)} exceeds "
+                f"{TELEGRAM_TEXT_LIMIT}; split before enqueue",
+                retryable=False,
             )
 
-        assert first_id is not None
-        send_result = SendResult(message_id=first_id, chat_id=self.channel_id, parts=len(parts))
+        payload: dict[str, Any] = {
+            "chat_id": self.channel_id,
+            "text": body,
+            "disable_web_page_preview": disable_web_page_preview,
+        }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        if reply_to_message_id is not None:
+            payload["reply_to_message_id"] = int(reply_to_message_id)
+
+        result = self._post_json_with_part_retry("sendMessage", payload)
+        if "message_id" not in result:
+            raise PublishError(
+                "send_message failed: Telegram response missing message_id",
+                retryable=False,
+            )
+        message_id = int(result["message_id"])
+        send_result = SendResult(message_id=message_id, chat_id=self.channel_id, parts=1)
         self.last_result = send_result
+        logger.info("Telegram message sent id=%s", message_id)
         return send_result
 
     def send_photo(self, photo_path: str, caption: str = "") -> SendResult:
-        """Send a local image file; long captions go as a follow-up message."""
+        """Send a local image; caption must fit 1024 (else enqueue separately)."""
         path = Path(photo_path)
         if not path.is_file():
             raise PublishError(
@@ -298,7 +320,12 @@ class TelegramPublisher:
             )
 
         caption_text = caption or ""
-        inline_caption = caption_text if len(caption_text) <= TELEGRAM_CAPTION_LIMIT else ""
+        if len(caption_text) > TELEGRAM_CAPTION_LIMIT:
+            raise PublishError(
+                f"send_photo failed: caption length {len(caption_text)} exceeds "
+                f"{TELEGRAM_CAPTION_LIMIT}; enqueue caption as a separate message",
+                retryable=False,
+            )
 
         attempts = 0
         while True:
@@ -308,7 +335,7 @@ class TelegramPublisher:
                         "sendPhoto",
                         data={
                             "chat_id": self.channel_id,
-                            "caption": inline_caption,
+                            "caption": caption_text,
                         },
                         files={"photo": (path.name, photo_file)},
                     )
@@ -321,22 +348,19 @@ class TelegramPublisher:
             except OSError as exc:
                 raise TransientError(f"send_photo failed: cannot read {path}: {exc}") from exc
 
-        photo_id = int(result["message_id"])
-        parts = 1
-        if caption_text and len(caption_text) > TELEGRAM_CAPTION_LIMIT:
-            follow = self.send_message(
-                caption_text,
-                reply_to_message_id=photo_id,
+        if "message_id" not in result:
+            raise PublishError(
+                "send_photo failed: Telegram response missing message_id",
+                retryable=False,
             )
-            parts += follow.parts
-
-        send_result = SendResult(message_id=photo_id, chat_id=self.channel_id, parts=parts)
+        photo_id = int(result["message_id"])
+        send_result = SendResult(message_id=photo_id, chat_id=self.channel_id, parts=1)
         self.last_result = send_result
         logger.info("Telegram photo sent id=%s", photo_id)
         return send_result
 
     def send_photo_url(self, photo_url: str, caption: str = "") -> SendResult:
-        """Send an image by public URL; long captions go as a follow-up message."""
+        """Send an image by URL; caption must fit 1024 (else enqueue separately)."""
         if not photo_url or not str(photo_url).strip():
             raise PublishError(
                 "send_photo_url failed: photo_url is empty",
@@ -344,38 +368,95 @@ class TelegramPublisher:
             )
 
         caption_text = caption or ""
-        if len(caption_text) <= TELEGRAM_CAPTION_LIMIT:
-            result = self._post_json_with_part_retry(
-                "sendPhoto",
-                {
-                    "chat_id": self.channel_id,
-                    "photo": photo_url.strip(),
-                    "caption": caption_text,
-                },
+        if len(caption_text) > TELEGRAM_CAPTION_LIMIT:
+            raise PublishError(
+                f"send_photo_url failed: caption length {len(caption_text)} exceeds "
+                f"{TELEGRAM_CAPTION_LIMIT}; enqueue caption as a separate message",
+                retryable=False,
             )
-            message_id = int(result["message_id"])
-            send_result = SendResult(message_id=message_id, chat_id=self.channel_id, parts=1)
-            self.last_result = send_result
-            logger.info("Telegram photo URL sent id=%s", message_id)
-            return send_result
 
-        photo_result = self._post_json_with_part_retry(
+        result = self._post_json_with_part_retry(
             "sendPhoto",
             {
                 "chat_id": self.channel_id,
                 "photo": photo_url.strip(),
-                "caption": "",
+                "caption": caption_text,
             },
         )
-        photo_id = int(photo_result["message_id"])
-        follow = self.send_message(caption_text, reply_to_message_id=photo_id)
-        send_result = SendResult(
-            message_id=photo_id,
-            chat_id=self.channel_id,
-            parts=1 + follow.parts,
-        )
+        if "message_id" not in result:
+            raise PublishError(
+                "send_photo_url failed: Telegram response missing message_id",
+                retryable=False,
+            )
+        message_id = int(result["message_id"])
+        send_result = SendResult(message_id=message_id, chat_id=self.channel_id, parts=1)
         self.last_result = send_result
+        logger.info("Telegram photo URL sent id=%s", message_id)
         return send_result
+
+    def try_confirm_sent_message(
+        self,
+        *,
+        expected_text: str | None = None,
+        after_message_id: int | None = None,
+    ) -> int | None:
+        """
+        Best-effort check whether a message was already delivered.
+
+        Uses ``getUpdates`` when available. Channel posts are often invisible
+        to bots via getUpdates; returns ``None`` when confirmation is impossible.
+        """
+        try:
+            raw = self._get(
+                "getUpdates", params={"limit": 50, "allowed_updates": '["channel_post","message"]'}
+            )
+        except PublishError as exc:
+            logger.warning(
+                "Cannot confirm prior Telegram send (%s); possible duplicate on retry",
+                exc,
+            )
+            return None
+
+        updates = raw.get("_list") if isinstance(raw, dict) else None
+        if not isinstance(updates, list):
+            logger.warning(
+                "Cannot confirm prior Telegram send (getUpdates shape); possible duplicate"
+            )
+            return None
+
+        needle = (expected_text or "")[:200]
+        for update in updates:
+            if not isinstance(update, dict):
+                continue
+            msg = update.get("channel_post") or update.get("message") or {}
+            if not isinstance(msg, dict):
+                continue
+            chat = msg.get("chat") or {}
+            chat_username = str(chat.get("username", "") or "")
+            chat_numeric = str(chat.get("id", "") or "")
+            channel = self.channel_id.lstrip("@")
+            matched = (
+                channel in chat_numeric
+                or channel == chat_username.lstrip("@")
+                or chat_numeric == str(self.channel_id)
+            )
+            if not matched:
+                continue
+            mid = msg.get("message_id")
+            if mid is None:
+                continue
+            mid_int = int(mid)
+            if after_message_id is not None and mid_int <= int(after_message_id):
+                continue
+            text = str(msg.get("text") or msg.get("caption") or "")
+            if needle and needle not in text:
+                continue
+            return mid_int
+
+        logger.warning(
+            "Cannot confirm prior Telegram send via getUpdates; possible duplicate on retry"
+        )
+        return None
 
     def healthcheck(self) -> bool:
         """Verify bot token via getMe and that the channel is reachable."""

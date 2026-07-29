@@ -14,7 +14,9 @@ class TelegramPlatformPublisher(BasePublisher):
     """
     Multi-platform adapter over ``taipu.clients.telegram_client.TelegramPublisher``.
 
-    Does not replace or rewrite the original class.
+    Does not replace or rewrite the original class. When the queue has already
+    split text into parts, ``metadata["preformatted"]`` is set and ``text`` is
+    sent as-is (with optional ``reply_to_message_id``).
     """
 
     name = "telegram"
@@ -53,9 +55,12 @@ class TelegramPlatformPublisher(BasePublisher):
                 retryable=False,
             )
 
-        message = _format_message(payload)
+        message, reply_to = _resolve_message(payload)
         try:
-            result: SendResult = self._client.send_message(message)
+            result: SendResult = self._client.send_message(
+                message,
+                reply_to_message_id=reply_to,
+            )
         except PublishError as exc:
             duration = time.perf_counter() - started
             retry_after = (
@@ -70,6 +75,7 @@ class TelegramPlatformPublisher(BasePublisher):
                 error=str(exc),
                 retryable=bool(exc.retryable),
                 retry_after=retry_after,
+                uncertain=bool(getattr(exc, "uncertain", False)),
             )
 
         duration = time.perf_counter() - started
@@ -88,7 +94,20 @@ class TelegramPlatformPublisher(BasePublisher):
 TelegramPublisherAdapter = TelegramPlatformPublisher
 
 
-def _format_message(payload: PublishPayload) -> str:
+def _resolve_message(payload: PublishPayload) -> tuple[str, int | None]:
+    meta = dict(payload.metadata or {})
+    reply_raw = meta.get("reply_to_message_id")
+    reply_to: int | None = None
+    if reply_raw is not None and str(reply_raw).strip() != "":
+        reply_to = int(reply_raw)
+
+    if meta.get("preformatted"):
+        return str(payload.text or ""), reply_to
+    return _format_message(payload), reply_to
+
+
+def format_telegram_payload(payload: PublishPayload) -> str:
+    """Build the Telegram channel message body from a publish payload."""
     parts = [f"📰 {payload.title}", ""]
     body = (payload.text or payload.summary or "").strip()
     if body:
@@ -96,3 +115,7 @@ def _format_message(payload: PublishPayload) -> str:
         parts.append("")
     parts.append(payload.url or "")
     return "\n".join(parts).rstrip() + "\n"
+
+
+def _format_message(payload: PublishPayload) -> str:
+    return format_telegram_payload(payload)
