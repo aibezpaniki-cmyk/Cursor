@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from taipu.errors import PublishError, RateLimitError
+from taipu.errors import PublishError, RateLimitError, SendUncertainError
 from taipu.logger import get_logger
 from taipu.publishers.queue import PublicationQueue, QueueItem
 
@@ -20,7 +20,13 @@ class RetryManager:
     This is the **only** send-retry layer for Telegram POSTs. HTTPAdapter
     retries are GET-only; ``publish_max_attempts`` (default 3) caps queue
     retries for a claimed publication.
+
+    ``SendUncertainError`` (POST timeout / connection abort) uses status
+    ``unknown`` with at most one automatic retry, then ``needs_manual_review``.
     """
+
+    # First failure → unknown; one more attempt; then needs_manual_review.
+    UNCERTAIN_MAX_ATTEMPTS = 2
 
     def __init__(
         self,
@@ -54,36 +60,86 @@ class RetryManager:
         duration: float = 0.0,
         retryable: bool = True,
         retry_after: float | None = None,
+        uncertain: bool = False,
         exc: BaseException | None = None,
     ) -> str:
         """
         Update queue item after a failed publish.
 
-        Returns the resulting status: ``retry`` or ``failed``.
-        Non-retryable errors (including ``AuthError``) fail immediately.
+        Returns the resulting status, one of:
+        ``retry``, ``failed``, ``failed_permanent``, ``unknown``,
+        ``needs_manual_review``.
+
+        - Non-retryable errors (``AuthError``, 4xx, empty/too-long text) →
+          ``failed_permanent``.
+        - Retryable errors within ``max_attempts`` → ``retry``.
+        - Retryable errors after exhausting ``max_attempts`` → ``failed``
+          (eligible for ``drain_retries``).
+        - ``SendUncertainError`` → ``unknown`` (at most one retry), then
+          ``needs_manual_review``.
         """
         if exc is not None and isinstance(exc, PublishError):
             retryable = bool(exc.retryable)
+            uncertain = bool(getattr(exc, "uncertain", False)) or isinstance(
+                exc, SendUncertainError
+            )
             if isinstance(exc, RateLimitError) and exc.retry_after is not None:
                 retry_after = float(exc.retry_after)
 
         attempts = int(item.attempts) + 1
         max_attempts = int(item.max_attempts or self.max_attempts)
 
-        if not retryable:
-            self.queue.mark_failed(
+        if uncertain:
+            if attempts < self.UNCERTAIN_MAX_ATTEMPTS:
+                next_at = self.next_retry_at(attempts, retry_after=retry_after)
+                self.queue.mark_unknown(
+                    item.id,
+                    attempts=attempts,
+                    next_retry_at=next_at,
+                    error=error,
+                    duration=duration,
+                )
+                self.logger.warning(
+                    "RetryManager: uncertain send platform=%s id=%s attempt=%s "
+                    "next=%s error=%s (possible duplicate)",
+                    item.platform,
+                    item.id,
+                    attempts,
+                    next_at,
+                    error,
+                )
+                return "unknown"
+
+            self.queue.mark_needs_manual_review(
                 item.id,
                 attempts=attempts,
                 error=error,
                 duration=duration,
             )
             self.logger.error(
-                "RetryManager: non-retryable failure platform=%s id=%s error=%s",
+                "RetryManager: needs_manual_review platform=%s id=%s attempts=%s "
+                "error=%s (possible duplicate; no further auto-retry)",
+                item.platform,
+                item.id,
+                attempts,
+                error,
+            )
+            return "needs_manual_review"
+
+        if not retryable:
+            self.queue.mark_failed_permanent(
+                item.id,
+                attempts=attempts,
+                error=error,
+                duration=duration,
+            )
+            self.logger.error(
+                "RetryManager: failed_permanent platform=%s id=%s error=%s",
                 item.platform,
                 item.id,
                 error,
             )
-            return "failed"
+            return "failed_permanent"
 
         if attempts < max_attempts:
             next_at = self.next_retry_at(attempts, retry_after=retry_after)
@@ -112,7 +168,7 @@ class RetryManager:
             duration=duration,
         )
         self.logger.error(
-            "RetryManager: failed permanently platform=%s id=%s attempts=%s error=%s",
+            "RetryManager: failed (attempts exhausted) platform=%s id=%s attempts=%s error=%s",
             item.platform,
             item.id,
             attempts,

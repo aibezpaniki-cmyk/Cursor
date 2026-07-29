@@ -15,7 +15,7 @@ from taipu.clients.telegram_client import (
     split_telegram_text,
 )
 from taipu.database import Database
-from taipu.errors import AuthError, RateLimitError, TransientError
+from taipu.errors import AuthError, RateLimitError, SendUncertainError, TransientError
 from taipu.processor import Publication
 from taipu.providers.provider_manager import ProviderManager
 from taipu.providers.rewrite_cache import RewriteCache
@@ -97,7 +97,7 @@ class TelegramTypedErrorTests(unittest.TestCase):
             with self.assertRaises(TransientError):
                 client.send_message("hello")
 
-    def test_timeout_raises_transient(self) -> None:
+    def test_timeout_raises_send_uncertain(self) -> None:
         import requests
 
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch")
@@ -106,26 +106,20 @@ class TelegramTypedErrorTests(unittest.TestCase):
                 "https://api.telegram.org/bot1:tok/sendMessage",
                 exc=requests.Timeout("timed out"),
             )
-            with self.assertRaises(TransientError):
+            with self.assertRaises(SendUncertainError) as ctx:
                 client.send_message("hello")
+            self.assertTrue(ctx.exception.uncertain)
+            self.assertTrue(ctx.exception.retryable)
 
-    def test_long_message_split_into_multiple_posts(self) -> None:
+    def test_long_message_rejected_without_split(self) -> None:
+        from taipu.errors import PublishError
+
         client = TelegramPublisher(bot_token="1:tok", channel_id="@ch", min_interval_seconds=0)
         text = ("paragraph\n\n" * 400).strip()
         self.assertGreater(len(text), TELEGRAM_TEXT_LIMIT)
-        with requests_mock.Mocker() as mocker:
-            mocker.post(
-                "https://api.telegram.org/bot1:tok/sendMessage",
-                [
-                    {"json": {"ok": True, "result": {"message_id": 1}}},
-                    {"json": {"ok": True, "result": {"message_id": 2}}},
-                    {"json": {"ok": True, "result": {"message_id": 3}}},
-                ],
-            )
-            result = client.send_message(text)
-            self.assertEqual(result.message_id, 1)
-            self.assertGreaterEqual(result.parts, 2)
-            self.assertGreaterEqual(mocker.call_count, 2)
+        with self.assertRaises(PublishError) as ctx:
+            client.send_message(text)
+        self.assertFalse(ctx.exception.retryable)
 
     def test_message_id_persisted_on_finalize(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -167,7 +161,7 @@ class RetryManagerTypedTests(unittest.TestCase):
                 error="unauthorized",
                 exc=AuthError("nope"),
             )
-            self.assertEqual(status, "failed")
+            self.assertEqual(status, "failed_permanent")
 
     def test_rate_limit_uses_retry_after(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

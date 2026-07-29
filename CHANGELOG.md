@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Phase 3 split safety: Telegram text is split **before** enqueue (one queue item
+  per part with ordered `waiting_part` release + `reply_to_message_id`);
+  `send_message` / captions no longer split internally; POST timeout raises
+  `SendUncertainError` → queue `unknown` (one retry) then `needs_manual_review`;
+  non-retryable failures use queue `failed_permanent` (skipped by `drain_retries`);
+  RewriteCache `purge_expired()` on init; ADR `0003-at-least-once-delivery`
 - Phase 3 follow-up: HTTPAdapter retries GET-only (no blind POST resend);
   mid-message 429 sleeps and retries the same part; configurable
   `telegram_min_interval_seconds` (default 3.0); ETag/Last-Modified committed
