@@ -6,7 +6,7 @@ import logging
 import sys
 from pathlib import Path
 
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 
 _LOGGER_NAME = "telegram_ai_publisher"
 _AGENTS_LOGGER_NAME = "telegram_ai_publisher.agents"
@@ -21,7 +21,7 @@ def _resolve_log_dir(log_dir: str | Path | None) -> Path:
     if log_dir is None:
         if _LOG_DIR is not None:
             return _LOG_DIR
-        return PROJECT_ROOT / "logs"
+        return resolve_project_root() / "logs"
     return Path(log_dir)
 
 

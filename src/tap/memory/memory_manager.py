@@ -17,7 +17,7 @@ from tap.memory.publication_memory import PublicationMemory
 from tap.memory.relation_store import RelationStore
 from tap.memory.similarity_engine import SimilarityEngine
 from tap.memory.topic_memory import TopicMemory
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 
 
 class MemoryManager:
@@ -28,7 +28,7 @@ class MemoryManager:
 
     def __init__(self, db_path: str | Path | None = None) -> None:
         if db_path is None:
-            db_path = PROJECT_ROOT / "data" / "memory.db"
+            db_path = resolve_project_root() / "data" / "memory.db"
         self.database = MemoryDatabase(db_path)
         self.entity_store = EntityStore(self.database)
         self.relation_store = RelationStore(self.database)

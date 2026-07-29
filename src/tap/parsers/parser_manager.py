@@ -13,7 +13,7 @@ from tap.parsers.cache import ParserCache
 from tap.parsers.firecrawl_parser import FirecrawlParser
 from tap.parsers.html_parser import HtmlParser
 from tap.parsers.scrapecreators_parser import ScrapeCreatorsParser
-from tap.paths import PROJECT_ROOT
+from tap.paths import resolve_project_root
 
 
 class ParserManager:
@@ -37,7 +37,7 @@ class ParserManager:
         parsers: Iterable[BaseParser] | None = None,
     ) -> None:
         self.logger = get_logger()
-        resolved_cache = Path(cache_dir) if cache_dir else PROJECT_ROOT / "cache"
+        resolved_cache = Path(cache_dir) if cache_dir else resolve_project_root() / "cache"
         self.cache = ParserCache(resolved_cache, ttl_seconds=cache_ttl_seconds)
         self.last_parser: str = ""
         self.last_duration: float = 0.0
