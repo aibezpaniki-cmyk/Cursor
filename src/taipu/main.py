@@ -100,6 +100,7 @@ def build_runtime(
     publisher = TelegramPublisher(
         bot_token=config.bot_token,
         channel_id=config.channel_id,
+        min_interval_seconds=config.telegram_min_interval_seconds,
     )
     publisher_manager = PublisherManager(
         publishers_config=config.publishers,
@@ -122,6 +123,7 @@ def build_runtime(
         max_input_chars=config.max_input_chars,
         max_llm_calls_per_run=config.max_llm_calls_per_run,
         cache_db_path=root / "data" / "rewrite_cache.db",
+        rewrite_cache_ttl_hours=config.rewrite_cache_ttl_hours,
     )
     parser_manager = ParserManager(
         firecrawl=config.firecrawl,

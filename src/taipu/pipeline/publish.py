@@ -110,21 +110,24 @@ class PublishStage(PipelineStage):
             retry_note = str(exc)
             if isinstance(exc, RateLimitError) and exc.retry_after is not None:
                 retry_note = f"{exc}; retry_after={exc.retry_after}"
+            final_status = "failed" if exc.retryable else "failed_permanent"
             try:
                 context.database.finalize_publication(
                     url=url_key,
-                    status="failed",
+                    status=final_status,
                     notes=f"publish error: {retry_note}"[:500],
                 )
             except Exception as finalize_exc:  # noqa: BLE001
                 self.logger.exception(
-                    "PublishStage: failed to mark failed after PublishError (%s)",
+                    "PublishStage: failed to mark %s after PublishError (%s)",
+                    final_status,
                     finalize_exc,
                 )
             context.stats["errors"] += 1
             self.logger.error(
-                "PublishStage: publish error for %s retryable=%s (%s)",
+                "PublishStage: publish error for %s status=%s retryable=%s (%s)",
                 url_key,
+                final_status,
                 exc.retryable,
                 exc,
             )

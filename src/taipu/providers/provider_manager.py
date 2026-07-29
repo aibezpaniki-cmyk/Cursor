@@ -59,6 +59,7 @@ class ProviderManager:
         max_llm_calls_per_run: int = DEFAULT_MAX_LLM_CALLS,
         rewrite_cache: RewriteCache | None = None,
         cache_db_path: str | Path | None = None,
+        rewrite_cache_ttl_hours: float = 168.0,
     ) -> None:
         self.logger = get_logger()
         self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
@@ -77,7 +78,10 @@ class ProviderManager:
         if rewrite_cache is not None:
             self.rewrite_cache = rewrite_cache
         elif cache_db_path is not None:
-            self.rewrite_cache = RewriteCache(cache_db_path)
+            self.rewrite_cache = RewriteCache(
+                cache_db_path,
+                ttl_hours=rewrite_cache_ttl_hours,
+            )
         else:
             self.rewrite_cache = None
         self._providers = self._build_providers()
@@ -206,8 +210,20 @@ class ProviderManager:
             return publication
 
         content_key = variables["text"]
+        prompt_version = "1"
+        try:
+            prompt_version = self.prompt_manager.version(prompt)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.debug("ProviderManager: prompt version fallback (%s)", exc)
+
+        model_hint = self._providers[0][2].model if self._providers else "none"
         if self.rewrite_cache is not None:
-            cached = self.rewrite_cache.get(rendered_prompt, content_key)
+            cached = self.rewrite_cache.get(
+                model=model_hint,
+                prompt_version=prompt_version,
+                prompt=rendered_prompt,
+                content=content_key,
+            )
             if cached is not None:
                 self.cache_hits_this_run += 1
                 result = replace(publication, text=cached)
@@ -255,9 +271,12 @@ class ProviderManager:
                 self.last_duration = duration
                 if self.rewrite_cache is not None:
                     self.rewrite_cache.set(
-                        rendered_prompt,
-                        content_key,
-                        str(result.text),
+                        model=config.model,
+                        prompt_version=prompt_version,
+                        prompt=rendered_prompt,
+                        content=content_key,
+                        result_text=str(result.text),
+                        prompt_name=prompt,
                     )
                 self.logger.info(
                     "ProviderManager: success with provider %s (%.2fs)",

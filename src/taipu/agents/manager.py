@@ -91,6 +91,7 @@ class AgentManager:
             self.collect_stage.run(pipeline_ctx)
             self.context.entries = list(pipeline_ctx.entries)
             self.context.stats = pipeline_ctx.stats
+            self.context.extras = pipeline_ctx.extras
         except Exception as exc:  # noqa: BLE001
             self.logger.exception("AgentManager: collect failed: %s", exc)
             self.context.stats["errors"] += 1
@@ -153,12 +154,26 @@ class AgentManager:
                 self.logger.exception("AgentManager: analytics update failed: %s", exc)
                 self.context.stats["errors"] += 1
 
+        self._commit_feed_conditions()
+
         report.stats = dict(self.context.stats)
         report.finished_at = datetime.now(UTC).isoformat()
         report.total_duration = time.perf_counter() - started
         self.agents_logger.info("AgentManager: finished %s", report.summary())
         self.logger.info("AgentManager: finished %s", report.summary())
         return report
+
+    def _commit_feed_conditions(self) -> None:
+        reader = self.context.extras.get("rss_reader")
+        if reader is None:
+            return
+        try:
+            reader.commit_conditions()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.exception(
+                "AgentManager: failed to commit feed conditions (%s)",
+                exc,
+            )
 
     def run_chain(self, context: AgentContext) -> list[AgentResult]:
         """
