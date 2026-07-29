@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tap.pipeline.base import PipelineContext, PipelineStage
+from tap.utils.urls import normalize_url
 
 
 class ValidationStage(PipelineStage):
@@ -15,7 +16,7 @@ class ValidationStage(PipelineStage):
         if publication is None:
             raise RuntimeError("ValidationStage: publication is missing")
 
-        url = (publication.url or "").strip()
+        url = normalize_url(publication.url) or (publication.url or "").strip()
         if not url:
             context.reject("validation: empty url")
             context.stats["rejected"] += 1

@@ -71,10 +71,12 @@ module = [
     "tap.paths",
     "tap.clients",
     "tap.clients.*",
+    "tap.utils",
+    "tap.utils.*",
 ]
 strict = true
 
-# Foundation code predates packaging; keep CI green and tighten in later phases.
+# Foundation code predates packaging; keep CI green and tighten per docs/typing-debt.md.
 [[tool.mypy.overrides]]
 module = [
     "tap.agents",
@@ -89,14 +91,10 @@ module = [
     "tap.parsers.*",
     "tap.pipeline",
     "tap.pipeline.*",
-    "tap.providers",
-    "tap.providers.*",
     "tap.publishers",
     "tap.publishers.*",
     "tap.quality",
     "tap.quality.*",
-    "tap.config",
-    "tap.database",
     "tap.image",
     "tap.logger",
     "tap.main",
@@ -104,7 +102,6 @@ module = [
     "tap.rewrite",
     "tap.rss",
     "tap.scheduler",
-    "tap.utils",
 ]
 ignore_errors = true
 

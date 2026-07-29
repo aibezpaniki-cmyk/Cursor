@@ -1,7 +1,8 @@
-"""No-op AI provider used as the default adapter."""
+"""Deterministic offline AI provider for tests and dry-run."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from tap.logger import get_logger
@@ -13,20 +14,25 @@ if TYPE_CHECKING:
 
 class MockProvider(BaseProvider):
     """
-    Placeholder provider that does not call any external AI API.
+    Offline provider that never touches the network.
 
-    Returns the incoming publication unchanged. Useful for local runs
-    and as the default until real providers are implemented.
+    Produces a deterministic rewrite so tests and dry-runs can assert that
+    the AI stage ran without depending on external APIs.
     """
+
+    MARKER = "[mock-rewrite]"
 
     def __init__(self) -> None:
         self.logger = get_logger()
 
     def rewrite(self, publication: Publication, prompt: str = "") -> Publication:
-        """Return ``publication`` as-is without modifications."""
+        """Return a deterministic rewrite of ``publication.text``."""
+        original = str(getattr(publication, "text", "") or "")
+        # Stable transform: marker + original body (prompt length only logged).
+        rewritten = f"{self.MARKER}\n{original}".rstrip() + "\n"
         self.logger.debug(
-            "MockProvider.rewrite: passthrough for url=%s (prompt_len=%s)",
+            "MockProvider.rewrite: deterministic rewrite for url=%s (prompt_len=%s)",
             getattr(publication, "url", None),
             len(prompt or ""),
         )
-        return publication
+        return replace(publication, text=rewritten)

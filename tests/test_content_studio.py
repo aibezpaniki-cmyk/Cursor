@@ -34,7 +34,7 @@ class ContentManagerTests(unittest.TestCase):
         manager = ContentManager()
         package = manager.adapt(_publication())
         self.assertEqual(set(package.versions.keys()), set(STUDIO_PLATFORMS))
-        self.assertGreater(package.ctr_forecast, 0)
+        self.assertGreater(package.ctr_heuristic_score, 0)
         self.assertTrue(package.headlines)
         self.assertTrue(package.calendar)
 
@@ -64,7 +64,7 @@ class ContentManagerTests(unittest.TestCase):
         stats = manager.stats()
         self.assertEqual(stats["packages"], 1)
         self.assertEqual(stats["versions"], len(STUDIO_PLATFORMS))
-        self.assertIn("ctr_forecast", stats)
+        self.assertIn("ctr_heuristic_score", stats)
 
 
 class GeneratorTests(unittest.TestCase):

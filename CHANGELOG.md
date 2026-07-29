@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tap.utils.urls.normalize_url` for dedup keys (https, host lower, drop fragment/utm/yclid/fbclid/gclid, trailing slash)
+- Database claim API: `begin_publication` (`in_flight`) / `finalize_publication` (`published`|`failed`)
+- Phase 2 regression tests (`tests/test_phase2.py`) for provider wiring, secret masking, fail-closed dedup, in_flight publish, URL normalize
 - `resolve_project_root()`: `TAP_HOME` → CWD `config/config.json` walk → `__file__` fallback only with `pyproject.toml`
 - CLI `--config PATH` for explicit config file
 - `docs/typing-debt.md` — schedule for clearing mypy `ignore_errors`
@@ -21,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `ProviderManager` honors `config.ai_provider` (`auto` = chain; otherwise single provider); `MockProvider` is deterministic offline rewrite
+- Removed unimplemented `gemini` from `ALLOWED_AI_MODES` / factory
+- Secret masking is prefix-only (`abcd…`); startup config dump logged at DEBUG
+- `Database.is_published` is fail-closed (re-raises `sqlite3.Error`)
+- Publish path claims `in_flight` before send; success → `published`, failure → `failed` (retryable)
+- Renamed Content Studio `ctr_forecast` → `ctr_heuristic_score` (heuristic without training data)
+- Cleared mypy `ignore_errors` for Phase 2 modules (`tap.config`, `tap.database`, `tap.providers.*`, `tap.utils.*`)
 - CI: `ruff format --check src tests` and pytest `--cov-fail-under=60`
 - Relocated sources from `src/` to `src/tap/` with absolute imports (`from tap...`)
 - Renamed `telegram.py` → `tap/clients/telegram_client.py` to avoid shadowing `telegram` (python-telegram-bot)
