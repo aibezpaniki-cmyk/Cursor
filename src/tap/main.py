@@ -67,7 +67,7 @@ def build_runtime(
     """
     logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
     logger.info("Starting telegram-ai-publisher")
-    logger.info("Config loaded: %s", config.as_dict())
+    logger.debug("Config loaded: %s", config.as_dict())
 
     db_path = root / "data" / "publisher.db"
     database = Database(db_path)
@@ -114,6 +114,7 @@ def build_runtime(
 
     provider_manager = ProviderManager(
         ai_providers=config.ai_providers,
+        ai_provider=config.ai_provider,
         prompts_dir=root / "prompts",
     )
     parser_manager = ParserManager(

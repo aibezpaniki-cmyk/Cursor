@@ -45,6 +45,7 @@ class Processor:
         ai_providers: dict[str, Any] | None = None,
         prompts_dir: str | Path | None = None,
         default_prompt: str = DEFAULT_PROMPT,
+        ai_provider: str = "auto",
     ) -> None:
         self.logger = get_logger()
         self.default_prompt = (default_prompt or self.DEFAULT_PROMPT).strip() or (
@@ -53,6 +54,7 @@ class Processor:
         self.manager = ProviderManager(
             ai_providers=ai_providers,
             prompts_dir=prompts_dir,
+            ai_provider=str(ai_provider or "auto"),
         )
 
     def rewrite(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tap.pipeline.base import PipelineContext, PipelineStage
+from tap.utils.urls import normalize_url
 
 
 class PublishStage(PipelineStage):
@@ -39,46 +40,65 @@ class PublishStage(PipelineStage):
             )
             return context
 
-        self.logger.info("PublishStage: sending %s", publication.url)
+        url_key = normalize_url(publication.url) or (publication.url or "").strip()
+        self.logger.info("PublishStage: sending %s", url_key)
 
         if context.content_manager is not None:
             try:
                 studio = context.content_manager.adapt_to_metadata(publication)
                 context.extras["content_studio"] = {
                     "versions": len(studio.get("versions") or {}),
-                    "ctr_forecast": studio.get("ctr_forecast"),
+                    "ctr_heuristic_score": studio.get("ctr_heuristic_score"),
                     "headline_score": studio.get("headline_score"),
                     "cta_score": studio.get("cta_score"),
                 }
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("PublishStage: content studio skipped (%s)", exc)
 
+        claimed = context.database.begin_publication(
+            source=publication.source,
+            title=publication.title,
+            url=url_key,
+            notes="in_flight",
+        )
+        if not claimed:
+            context.reject("publish: could not claim url (already in_flight/published)")
+            context.stats["skipped"] += 1
+            self.logger.warning("PublishStage: claim failed for %s", url_key)
+            return context
+
         success = False
         notes = publication.metadata.get("summary", publication.published)
-        if context.publisher_manager is not None:
-            results = context.publisher_manager.publish(publication)
-            context.extras["platform_results"] = [item.to_dict() for item in results]
-            context.extras["platform_stats"] = context.publisher_manager.platform_stats()
-            success = context.publisher_manager.any_published(results)
-            if not success:
-                notes = "multi-platform publish failed"
+        try:
+            if context.publisher_manager is not None:
+                results = context.publisher_manager.publish(publication)
+                context.extras["platform_results"] = [item.to_dict() for item in results]
+                context.extras["platform_stats"] = context.publisher_manager.platform_stats()
+                success = context.publisher_manager.any_published(results)
+                if not success:
+                    notes = "multi-platform publish failed"
+                else:
+                    published_platforms = [
+                        item.platform for item in results if item.status == "published"
+                    ]
+                    notes = f"platforms={','.join(published_platforms)}"
             else:
-                published_platforms = [
-                    item.platform for item in results if item.status == "published"
-                ]
-                notes = f"platforms={','.join(published_platforms)}"
-        else:
-            message = format_telegram_message(publication)
-            success = bool(context.publisher.send_message(message))
-            if not success:
-                notes = "telegram send_message failed"
+                message = format_telegram_message(publication)
+                success = bool(context.publisher.send_message(message))
+                if not success:
+                    notes = "telegram send_message failed"
+        except Exception:
+            context.database.finalize_publication(
+                url=url_key,
+                status="failed",
+                notes="publish raised",
+            )
+            raise
 
         if success:
-            saved = context.database.add_publication(
-                source=publication.source,
-                title=publication.title,
-                url=publication.url,
-                status="success",
+            saved = context.database.finalize_publication(
+                url=url_key,
+                status="published",
                 notes=str(notes or ""),
             )
             stored = context.duplicate_detector.save_article(
@@ -91,7 +111,7 @@ class PublishStage(PipelineStage):
                 context.stats["published"] += 1
                 self.logger.info(
                     "PublishStage: published %s (history=%s)",
-                    publication.url,
+                    url_key,
                     remembered,
                 )
             else:
@@ -99,22 +119,20 @@ class PublishStage(PipelineStage):
                 self.logger.error(
                     "PublishStage: sent but failed to persist %s "
                     "(publications=%s published_articles=%s history=%s)",
-                    publication.url,
+                    url_key,
                     saved,
                     stored,
                     remembered,
                 )
             return context
 
-        context.database.add_publication(
-            source=publication.source,
-            title=publication.title,
-            url=publication.url,
+        context.database.finalize_publication(
+            url=url_key,
             status="failed",
             notes=str(notes or "publish failed"),
         )
         context.stats["errors"] += 1
-        self.logger.error("PublishStage: publish failed for %s", publication.url)
+        self.logger.error("PublishStage: publish failed for %s", url_key)
         return context
 
     def _remember(self, context: PipelineContext) -> bool:

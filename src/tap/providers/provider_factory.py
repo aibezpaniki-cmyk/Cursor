@@ -27,7 +27,6 @@ class ProviderFactory:
         "openrouter",
         "hydra",
         "huggingface",
-        "gemini",
     )
 
     @classmethod
@@ -43,8 +42,6 @@ class ProviderFactory:
         ------
         ValueError
             If the name is unknown.
-        NotImplementedError
-            If the name is reserved but not implemented yet.
         RuntimeError
             If required settings for a real provider are missing.
         """
@@ -62,10 +59,6 @@ class ProviderFactory:
             logger.info("Using AI provider: mock")
             return MockProvider()
 
-        if key == "gemini":
-            logger.error("AI provider is not implemented yet: gemini")
-            raise NotImplementedError("AI provider 'gemini' is not implemented yet.")
-
         config = ProviderConfig.from_dict(key, settings.get(key, {}))
         if not config.is_ready():
             raise RuntimeError(
@@ -73,7 +66,7 @@ class ProviderFactory:
                 "(need enabled, api_key, base_url, model)."
             )
 
-        builders = {
+        builders: dict[str, type[OpenRouterProvider | HydraProvider | HuggingFaceProvider]] = {
             "openrouter": OpenRouterProvider,
             "hydra": HydraProvider,
             "huggingface": HuggingFaceProvider,

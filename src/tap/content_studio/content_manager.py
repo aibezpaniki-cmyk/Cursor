@@ -55,7 +55,8 @@ class StudioPackage:
     versions: dict[str, ContentVersion] = field(default_factory=dict)
     headlines: list[dict[str, Any]] = field(default_factory=list)
     calendar: list[dict[str, Any]] = field(default_factory=list)
-    ctr_forecast: float = 0.0
+    # Heuristic engagement score without training on live CTR data.
+    ctr_heuristic_score: float = 0.0
     headline_score: float = 0.0
     cta_score: float = 0.0
     recommendations: list[str] = field(default_factory=list)
@@ -191,14 +192,14 @@ class ContentManager:
             versions=versions,
             headlines=[item.to_dict() for item in headlines],
             calendar=[item.to_dict() for item in calendar],
-            ctr_forecast=best_headline.ctr_score,
+            ctr_heuristic_score=best_headline.ctr_score,
             headline_score=best_headline.ctr_score,
             cta_score=avg_cta,
             recommendations=recommendations[:12],
             analytics={
                 "versions": len(versions),
                 "platforms": list(versions.keys()),
-                "ctr_forecast": best_headline.ctr_score,
+                "ctr_heuristic_score": best_headline.ctr_score,
                 "headline_score": best_headline.ctr_score,
                 "cta_score": avg_cta,
                 "avg_quality": round(
@@ -212,7 +213,7 @@ class ContentManager:
         self.last_package = package
         self._packages_built += 1
         self._versions_built += len(versions)
-        self._ctr_scores.append(package.ctr_forecast)
+        self._ctr_scores.append(package.ctr_heuristic_score)
         self._headline_scores.append(package.headline_score)
         self._cta_scores.append(package.cta_score)
         self._recommendation_counts.append(len(package.recommendations))
@@ -221,7 +222,7 @@ class ContentManager:
             "ContentManager: url=%s versions=%s ctr=%.1f recommendations=%s",
             url,
             len(versions),
-            package.ctr_forecast,
+            package.ctr_heuristic_score,
             len(package.recommendations),
         )
         return package
@@ -348,7 +349,8 @@ class ContentManager:
             "packages": self._packages_built,
             "versions": self._versions_built,
             "platforms": list(self.platforms),
-            "ctr_forecast": _avg(self._ctr_scores) or (last.ctr_forecast if last else 0.0),
+            "ctr_heuristic_score": _avg(self._ctr_scores)
+            or (last.ctr_heuristic_score if last else 0.0),
             "headline_score": _avg(self._headline_scores) or (last.headline_score if last else 0.0),
             "cta_score": _avg(self._cta_scores) or (last.cta_score if last else 0.0),
             "recommendations": list(last.recommendations) if last else [],
