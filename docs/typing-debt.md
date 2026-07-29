@@ -6,10 +6,10 @@ applicable).
 
 | Module | Phase to clear ``ignore_errors`` | Notes |
 |--------|----------------------------------|-------|
-| `tap.config` | **2** | Secret masking, ai_provider validation |
-| `tap.database` | **2** | Fail-closed `is_published`, `in_flight` status |
-| `tap.providers.*` | **2** | `ai_provider` wiring, MockProvider |
-| `tap.utils` / `tap.utils.urls` | **2** | `normalize_url` |
+| `tap.config` | **2** (cleared) | Secret masking, ai_provider validation |
+| `tap.database` | **2** (cleared) | Fail-closed `is_published`, `in_flight` status |
+| `tap.providers.*` | **2** (cleared) | `ai_provider` wiring, MockProvider |
+| `tap.utils` / `tap.utils.urls` | **2** (cleared, strict) | `normalize_url` |
 | `tap.clients.*` | 1 (done) | Strict already |
 | `tap.paths` | 1 (done) | Strict already |
 | `tap.logger` | 5 | RotatingFileHandler / single setup point |
@@ -26,5 +26,5 @@ applicable).
 | `tap.processor` | later | |
 | `tap.image` / `tap.rewrite` / `tap.scheduler` | later | Empty stubs |
 
-Phase 2 must remove ignore for: `tap.config`, `tap.database`, `tap.providers`,
-`tap.providers.*`, and add/enable `tap.utils.urls` (strict or default, not ignored).
+Phase 2 removed ignore for: `tap.config`, `tap.database`, `tap.providers`,
+`tap.providers.*`; `tap.utils` / `tap.utils.urls` are under strict mypy.

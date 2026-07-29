@@ -10,6 +10,7 @@ from tap.logger import get_logger
 from tap.providers.base_provider import BaseProvider
 from tap.providers.huggingface_provider import HuggingFaceProvider
 from tap.providers.hydra_provider import HydraProvider
+from tap.providers.mock_provider import MockProvider
 from tap.providers.openrouter_provider import OpenRouterProvider
 from tap.providers.prompt_manager import PromptManager, PromptNotFoundError
 from tap.providers.settings import ProviderConfig
@@ -24,39 +25,77 @@ class ProviderManager:
 
     Prompt text is loaded via ``PromptManager`` (no hardcoded prompts).
 
-    Fallback chain:
+    When ``ai_provider`` is ``auto``, the fallback chain is:
     1. OpenRouter
     2. Hydra
     3. HuggingFace
     4. Return the original ``Publication`` unchanged
+
+    When ``ai_provider`` is a specific name (including ``mock``), only that
+    provider is used.
     """
 
     CHAIN = ("openrouter", "hydra", "huggingface")
     DEFAULT_PROMPT = "telegram"
+    DEFAULT_MODE = "auto"
 
     def __init__(
         self,
         ai_providers: dict[str, Any] | None = None,
         prompts_dir: str | Path | None = None,
         prompt_manager: PromptManager | None = None,
+        ai_provider: str = DEFAULT_MODE,
     ) -> None:
         self.logger = get_logger()
         self.ai_providers = ai_providers if isinstance(ai_providers, dict) else {}
+        self.ai_provider = (ai_provider or self.DEFAULT_MODE).strip().lower() or self.DEFAULT_MODE
         self.prompt_manager = prompt_manager or PromptManager(prompts_dir)
         self._providers = self._build_providers()
         self.last_provider: str = ""
         self.last_model: str = ""
         self.last_duration: float = 0.0
 
-    def _build_providers(self) -> list[tuple[str, BaseProvider, ProviderConfig]]:
-        providers: list[tuple[str, BaseProvider, ProviderConfig]] = []
-        builders = {
+    def _provider_builders(
+        self,
+    ) -> dict[str, type[OpenRouterProvider | HydraProvider | HuggingFaceProvider]]:
+        return {
             "openrouter": OpenRouterProvider,
             "hydra": HydraProvider,
             "huggingface": HuggingFaceProvider,
         }
 
-        for name in self.CHAIN:
+    def _mock_config(self) -> ProviderConfig:
+        return ProviderConfig(
+            name="mock",
+            api_key="mock",
+            base_url="mock://local",
+            model="mock",
+            enabled=True,
+            timeout=1,
+        )
+
+    def _build_providers(self) -> list[tuple[str, BaseProvider, ProviderConfig]]:
+        network_builders = self._provider_builders()
+        known = set(network_builders) | {"mock"}
+        if self.ai_provider == "auto":
+            names: tuple[str, ...] = self.CHAIN
+        elif self.ai_provider in known:
+            names = (self.ai_provider,)
+        else:
+            self.logger.error(
+                "ProviderManager: unknown ai_provider=%s; no providers registered",
+                self.ai_provider,
+            )
+            return []
+
+        providers: list[tuple[str, BaseProvider, ProviderConfig]] = []
+        for name in names:
+            if name == "mock":
+                config = self._mock_config()
+                providers.append((name, MockProvider(), config))
+                self.logger.info("ProviderManager: registered provider %s", name)
+                continue
+
             raw = self.ai_providers.get(name, {})
             config = ProviderConfig.from_dict(name, raw if isinstance(raw, dict) else {})
             if not config.is_ready():
@@ -65,7 +104,8 @@ class ProviderManager:
                     name,
                 )
                 continue
-            providers.append((name, builders[name](config), config))
+            builder = network_builders[name]
+            providers.append((name, builder(config), config))
             self.logger.info("ProviderManager: registered provider %s", name)
 
         if not providers:

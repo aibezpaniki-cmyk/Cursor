@@ -7,6 +7,7 @@ import re
 
 from tap.pipeline.base import PipelineContext, PipelineStage
 from tap.processor import Publication
+from tap.utils.urls import normalize_url
 
 _TAG_RE = re.compile(r"<[^>]+>", re.DOTALL)
 _SPACE_RE = re.compile(r"\s+")
@@ -36,7 +37,7 @@ class NormalizeStage(PipelineStage):
 
         title = normalize_whitespace(strip_html(entry.title or ""))
         text = normalize_whitespace(strip_html(entry.summary or ""))
-        url = (entry.url or "").strip()
+        url = normalize_url(entry.url) or (entry.url or "").strip()
         source = (entry.source or "").strip()
         published = (entry.published or "").strip()
 

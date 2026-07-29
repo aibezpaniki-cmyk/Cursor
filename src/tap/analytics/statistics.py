@@ -211,7 +211,7 @@ class Statistics:
     def _content_studio_section(self) -> dict[str, Any]:
         """Build Analytics → Content Studio section."""
         section: dict[str, Any] = {
-            "ctr_forecast": 0.0,
+            "ctr_heuristic_score": 0.0,
             "headline_score": 0.0,
             "cta_score": 0.0,
             "packages": 0,
@@ -226,7 +226,7 @@ class Statistics:
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("Statistics: content studio stats failed (%s)", exc)
             return section
-        section["ctr_forecast"] = float(stats.get("ctr_forecast", 0.0) or 0.0)
+        section["ctr_heuristic_score"] = float(stats.get("ctr_heuristic_score", 0.0) or 0.0)
         section["headline_score"] = float(stats.get("headline_score", 0.0) or 0.0)
         section["cta_score"] = float(stats.get("cta_score", 0.0) or 0.0)
         section["packages"] = int(stats.get("packages", 0) or 0)
@@ -276,7 +276,7 @@ class Statistics:
             f"Social networks:         {list((snapshot.platforms.get('social') or {}).keys())}",
             (
                 "Content Studio:          "
-                f"ctr={snapshot.content_studio.get('ctr_forecast', 0)}, "
+                f"ctr={snapshot.content_studio.get('ctr_heuristic_score', 0)}, "
                 f"headline={snapshot.content_studio.get('headline_score', 0)}, "
                 f"cta={snapshot.content_studio.get('cta_score', 0)}, "
                 f"versions={snapshot.content_studio.get('versions', 0)}"

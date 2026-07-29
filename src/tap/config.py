@@ -33,7 +33,6 @@ class Config:
         "openrouter",
         "hydra",
         "huggingface",
-        "gemini",
     }
 
     def __init__(
@@ -54,10 +53,9 @@ class Config:
             str(self._data.get("LOG_LEVEL", self.DEFAULTS["LOG_LEVEL"])).strip().upper()
         )
         self.rss_feeds: list[str] = self._parse_rss_feeds(self._data.get("RSS_FEEDS", []))
-        self.ai_provider: str = (
-            str(self._data.get("ai_provider", self.DEFAULTS["ai_provider"])).strip().lower()
-            or self.DEFAULTS["ai_provider"]
-        )
+        self.ai_provider: str = str(
+            self._data.get("ai_provider", self.DEFAULTS["ai_provider"])
+        ).strip().lower() or str(self.DEFAULTS["ai_provider"])
         self.ai_providers: dict[str, Any] = self._parse_ai_providers(
             self._data.get("AI_PROVIDERS", {})
         )
@@ -327,17 +325,21 @@ class Config:
 
     @staticmethod
     def _mask_secret(value: str) -> str:
+        """
+        Mask a secret for logs: keep only a short prefix, never the suffix.
+
+        Example: ``abcd…`` (ellipsis, no trailing characters from the token).
+        """
         text = str(value or "")
         if not text:
             return ""
-        if len(text) > 8:
-            return f"{text[:4]}…{text[-4:]}"
-        return "***"
+        if len(text) <= 4:
+            return "***"
+        return f"{text[:4]}…"
 
     def as_dict(self) -> dict[str, Any]:
         """Return a safe copy of settings (secrets masked)."""
-        token = self.bot_token
-        masked = f"{token[:6]}…{token[-4:]}" if len(token) > 12 else "***"
+        masked = self._mask_secret(self.bot_token)
         providers: dict[str, Any] = {}
         for name, settings in self.ai_providers.items():
             safe = dict(settings)

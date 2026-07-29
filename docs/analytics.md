@@ -37,7 +37,7 @@ Knowledge: [../knowledge/analytics/README.md](../knowledge/analytics/README.md)
 
 Раздел `content_studio`:
 
-- `ctr_forecast` — прогноз CTR лучших заголовков
+- `ctr_heuristic_score` — прогноз CTR лучших заголовков
 - `headline_score` / `cta_score`
 - `packages` / `versions`
 - `recommendations` — советы по улучшению
