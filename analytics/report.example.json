@@ -1,0 +1,16 @@
+{
+  "updated_at": null,
+  "publications": 0,
+  "skips": 0,
+  "duplicates": 0,
+  "rejections": 0,
+  "errors": 0,
+  "success_rate": 0.0,
+  "avg_quality_score": 0.0,
+  "avg_rewrite_time": 0.0,
+  "provider_usage": {},
+  "topics": {},
+  "style": {},
+  "recommendations": [],
+  "run_stats": {}
+}

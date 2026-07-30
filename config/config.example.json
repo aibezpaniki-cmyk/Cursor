@@ -1,0 +1,152 @@
+{
+  "BOT_TOKEN": "0000000000:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+  "CHANNEL_ID": "@your_channel_username",
+  "TIMEZONE": "Europe/Moscow",
+  "LOG_LEVEL": "INFO",
+  "ai_provider": "auto",
+  "enable_rewrite": true,
+  "enable_title": true,
+  "enable_summary": true,
+  "enable_publish": true,
+  "minimum_quality_score": 70,
+  "duplicate_threshold": 0.9,
+  "in_flight_ttl_minutes": 30,
+  "max_items_per_run": 10,
+  "max_input_chars": 8000,
+  "max_llm_calls_per_run": 20,
+  "rss_timeout": 30,
+  "rss_max_workers": 5,
+  "telegram_min_interval_seconds": 3.0,
+  "rewrite_cache_ttl_hours": 168,
+  "forbidden_words": [],
+  "RSS_FEEDS": [
+    "https://example.com/rss.xml"
+  ],
+  "AI_PROVIDERS": {
+    "openrouter": {
+      "enabled": true,
+      "api_key": "YOUR_OPENROUTER_API_KEY",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "openai/gpt-4o-mini",
+      "timeout": 60
+    },
+    "hydra": {
+      "enabled": true,
+      "api_key": "YOUR_HYDRA_API_KEY",
+      "base_url": "https://api.hydraai.ru/v1",
+      "model": "gpt-4o-mini",
+      "timeout": 60
+    },
+    "huggingface": {
+      "enabled": true,
+      "api_key": "YOUR_HUGGINGFACE_TOKEN",
+      "base_url": "https://api-inference.huggingface.co/models",
+      "model": "mistralai/Mistral-7B-Instruct-v0.3",
+      "timeout": 90
+    }
+  },
+  "FIRECRAWL": {
+    "enabled": true,
+    "api_key": "YOUR_FIRECRAWL_API_KEY",
+    "base_url": "https://api.firecrawl.dev",
+    "timeout": 60
+  },
+  "SCRAPECREATORS": {
+    "enabled": true,
+    "api_key": "YOUR_SCRAPECREATORS_API_KEY",
+    "base_url": "https://api.scrapecreators.com",
+    "timeout": 45
+  },
+  "HTML": {
+    "enabled": true,
+    "timeout": 30
+  },
+  "publish_max_attempts": 3,
+  "publish_retry_base_delay": 30,
+  "PUBLISHERS": {
+    "telegram": {
+      "enabled": true,
+      "timeout": 30
+    },
+    "wordpress": {
+      "enabled": false,
+      "base_url": "https://example.com",
+      "username": "YOUR_WP_USER",
+      "app_password": "YOUR_WP_APP_PASSWORD",
+      "status": "publish",
+      "timeout": 30
+    },
+    "dzen": {
+      "enabled": false,
+      "channel_id": "",
+      "api_token": "",
+      "endpoint": "",
+      "timeout": 30
+    },
+    "vk": {
+      "enabled": false,
+      "access_token": "YOUR_VK_ACCESS_TOKEN",
+      "owner_id": "-123456789",
+      "from_group": 1,
+      "timeout": 30
+    },
+    "webhook": {
+      "enabled": false,
+      "url": "https://hooks.example.com/telegram-ai-publisher",
+      "timeout": 30
+    },
+    "instagram": {
+      "enabled": false,
+      "access_token": "YOUR_IG_ACCESS_TOKEN",
+      "ig_user_id": "YOUR_IG_USER_ID",
+      "timeout": 30
+    },
+    "facebook": {
+      "enabled": false,
+      "access_token": "YOUR_FB_PAGE_TOKEN",
+      "page_id": "YOUR_PAGE_ID",
+      "timeout": 30
+    },
+    "threads": {
+      "enabled": false,
+      "access_token": "YOUR_THREADS_TOKEN",
+      "threads_user_id": "YOUR_THREADS_USER_ID",
+      "timeout": 30
+    },
+    "twitter": {
+      "enabled": false,
+      "access_token": "YOUR_TWITTER_BEARER_OR_USER_TOKEN",
+      "timeout": 30
+    },
+    "linkedin": {
+      "enabled": false,
+      "access_token": "YOUR_LINKEDIN_TOKEN",
+      "author_urn": "urn:li:person:XXXX",
+      "timeout": 30
+    },
+    "youtube_community": {
+      "enabled": false,
+      "access_token": "YOUR_YOUTUBE_TOKEN",
+      "channel_id": "YOUR_CHANNEL_ID",
+      "endpoint": "",
+      "timeout": 30
+    }
+  },
+  "enable_content_studio": true,
+  "CONTENT_STUDIO": {
+    "enabled": true,
+    "calendar_frequency": "standard",
+    "platforms": [
+      "telegram",
+      "dzen",
+      "wordpress",
+      "vk",
+      "instagram",
+      "facebook",
+      "threads",
+      "twitter",
+      "linkedin",
+      "youtube_community"
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (keep directory, ignore contents)
+data/*
+!data/.gitkeep
+
+# Logs (keep directory, ignore contents)
+logs/*
+!logs/.gitkeep
+
+# Generated images (keep directory, ignore contents)
+images/*
+!images/.gitkeep
+
+# Parser URL cache (keep directory, ignore contents)
+cache/*
+!cache/.gitkeep
+
+# Analytics generated report (keep example scaffold if needed)
+analytics/report.json
+
+# Local config overrides and secrets
+config/config.json
+config/local.*
+config/*.local.*

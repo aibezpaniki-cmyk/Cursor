@@ -1,0 +1,145 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telegram-ai-publisher"
+version = "0.1.0"
+description = "RSS → AI rewrite → quality control → multi-platform publishing"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "telegram-ai-publisher contributors" }]
+dependencies = [
+    "requests>=2.31.0",
+    "feedparser>=6.0.11",
+    "beautifulsoup4>=4.12.0",
+    "lxml>=5.0.0",
+    "readability-lxml>=0.8.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "requests-mock>=1.12",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-requests>=2.31",
+]
+
+[project.scripts]
+taipu = "taipu.main:main"
+# Deprecated alias: tappy/pytest-tap also ship a `tap` console script.
+tap = "taipu.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+taipu = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",  # line length enforced by formatter; keep lint noise low for foundation
+    "SIM118",  # `key in dict.keys()` — needed for sqlite3.Row (no .get / mapping API)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["taipu"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+packages = ["taipu"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+show_error_codes = true
+
+# Strict typing for modules introduced/repackaged in Phase 1+.
+[[tool.mypy.overrides]]
+module = [
+    "taipu.paths",
+    "taipu.clients",
+    "taipu.clients.*",
+    "taipu.utils",
+    "taipu.utils.*",
+    "taipu.errors",
+    "taipu.rss",
+]
+strict = true
+
+# Foundation code predates packaging; keep CI green and tighten per docs/typing-debt.md.
+[[tool.mypy.overrides]]
+module = [
+    "taipu.agents",
+    "taipu.agents.*",
+    "taipu.analytics",
+    "taipu.analytics.*",
+    "taipu.content_studio",
+    "taipu.content_studio.*",
+    "taipu.memory",
+    "taipu.memory.*",
+    "taipu.parsers",
+    "taipu.parsers.*",
+    "taipu.pipeline.normalize",
+    "taipu.pipeline.rewrite",
+    "taipu.pipeline.summary",
+    "taipu.pipeline.title",
+    "taipu.pipeline.validation",
+    "taipu.pipeline.__init__",
+    "taipu.publishers.dzen_publisher",
+    "taipu.publishers.vk_publisher",
+    "taipu.publishers.webhook_publisher",
+    "taipu.publishers.wordpress_publisher",
+    "taipu.publishers.queue",
+    "taipu.publishers.__init__",
+    "taipu.publishers.social",
+    "taipu.publishers.social.*",
+    "taipu.quality",
+    "taipu.quality.*",
+    "taipu.image",
+    "taipu.logger",
+    "taipu.main",
+    "taipu.processor",
+    "taipu.rewrite",
+    "taipu.scheduler",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+    "feedparser",
+    "feedparser.*",
+    "bs4",
+    "bs4.*",
+    "readability",
+    "readability.*",
+]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = false
+omit = [
+    "src/taipu/image.py",
+    "src/taipu/rewrite.py",
+    "src/taipu/scheduler.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+]

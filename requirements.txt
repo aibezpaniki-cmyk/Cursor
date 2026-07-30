@@ -1,0 +1,9 @@
+# Runtime dependencies (lower bounds). Prefer:
+#   pip install -c constraints.txt -e .
+# Canonical metadata lives in pyproject.toml.
+
+requests>=2.31.0
+feedparser>=6.0.11
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
+readability-lxml>=0.8.1
