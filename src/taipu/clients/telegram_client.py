@@ -10,7 +10,6 @@ from typing import Any, NoReturn
 
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from taipu.errors import (
     AuthError,
@@ -19,6 +18,7 @@ from taipu.errors import (
     SendUncertainError,
     TransientError,
 )
+from taipu.http import GET_RETRY
 
 logger = logging.getLogger(__name__)
 
@@ -71,22 +71,6 @@ def _connection_aborted_after_send(exc: BaseException) -> bool:
         ):
             return True
     return False
-
-
-# HTTPAdapter retries apply to safe/idempotent GET only.
-# POST (sendMessage / sendPhoto) must never be auto-retried: Telegram may have
-# already accepted the message. Queue-level claim + RetryManager is the only
-# send retry layer (publish_max_attempts, default 3).
-_GET_RETRY = Retry(
-    total=3,
-    connect=3,
-    read=3,
-    status=3,
-    backoff_factor=0.5,
-    status_forcelist=(500, 502, 503, 504),
-    allowed_methods=frozenset({"GET"}),
-    raise_on_status=False,
-)
 
 
 @dataclass(frozen=True)
@@ -172,7 +156,7 @@ class TelegramPublisher:
     @staticmethod
     def _build_session() -> requests.Session:
         session = requests.Session()
-        adapter = HTTPAdapter(max_retries=_GET_RETRY)
+        adapter = HTTPAdapter(max_retries=GET_RETRY)
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session

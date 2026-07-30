@@ -43,8 +43,27 @@ Add arbitrary endpoints under `AI_PROVIDERS.providers`:
 | `api_key_env` | no* | `""` | Environment variable holding the API key |
 | `model` | yes | — | Model id sent in the request body |
 | `timeout` | no | `60` | HTTP timeout in seconds |
-| `max_tokens` | no | `4096` | `max_tokens` in the chat request |
+| `max_tokens` | no | `4096` | `max_tokens` in the chat request (some endpoints expect `max_completion_tokens` instead — configure the field name via your provider's API docs; Taipu sends `max_tokens`) |
 | `temperature` | no | `0.3` | Sampling temperature |
+
+Some OpenAI-compatible hosts (e.g. newer OpenAI model families) document
+`max_completion_tokens` instead of `max_tokens`. Taipu always sends
+`max_tokens` in the request body; if your endpoint rejects that field, use a
+proxy/gateway that accepts it or wait for a future config knob.
+
+## Prompt → routing task mapping
+
+`ProviderManager.PROMPT_TO_TASK` maps prompt template names to routing keys:
+
+| Prompt name | Routing task |
+|-------------|--------------|
+| `telegram` | `rewrite` |
+| `summary` | `summary` |
+| `title` | `title` |
+| `seo` | `seo` |
+| *(anything else)* | `default` |
+
+Unknown prompt names resolve to the `default` routing chain.
 
 \* At least one of `api_key` or `api_key_env` must be set.
 
@@ -104,7 +123,8 @@ skipped — startup never crashes.
 | Error | Effect |
 |-------|--------|
 | `ProviderAuthError` | Skip that provider for the rest of the pipeline run |
-| `ProviderRateLimitError` | Sleep `Retry-After` when present, then try next provider |
+| `ProviderPermanentError` | Skip that provider for the rest of the pipeline run (400/404/422) |
+| `ProviderRateLimitError` | When `Retry-After` ≤ 5s, sleep (interruptible) and retry the same provider once; otherwise try next provider with no sleep |
 | `ProviderTransientError` | Try next provider |
 | Other exceptions | Logged with traceback, try next provider |
 

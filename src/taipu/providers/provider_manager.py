@@ -7,7 +7,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from taipu.errors import ProviderAuthError, ProviderRateLimitError, ProviderTransientError
+from taipu.errors import (
+    ProviderAuthError,
+    ProviderPermanentError,
+    ProviderRateLimitError,
+    ProviderTransientError,
+)
 from taipu.logger import get_logger
 from taipu.providers.base_provider import BaseProvider
 from taipu.providers.huggingface_provider import HuggingFaceProvider
@@ -18,9 +23,12 @@ from taipu.providers.openrouter_provider import OpenRouterProvider
 from taipu.providers.prompt_manager import PromptManager, PromptNotFoundError
 from taipu.providers.rewrite_cache import RewriteCache
 from taipu.providers.settings import ProviderConfig
+from taipu.shutdown import wait_interruptible
 
 if TYPE_CHECKING:
     from taipu.processor import Publication
+
+PROVIDER_RATE_LIMIT_MAX_SLEEP_SECONDS = 5.0
 
 
 class ProviderManager:
@@ -40,7 +48,7 @@ class ProviderManager:
     Budget controls:
     - ``max_input_chars`` truncates content fed into prompts
     - ``max_llm_calls_per_run`` caps live provider calls per run
-    - ``RewriteCache`` (sha256 of model+prompt_version+prompt+content) skips repeat LLM work
+    - ``RewriteCache`` (sha256 of prompt_version+prompt+content) skips repeat LLM work
     """
 
     LEGACY_CHAIN = ("openrouter", "hydra", "huggingface")
@@ -295,6 +303,114 @@ class ProviderManager:
         )
         return text[: self.max_input_chars]
 
+    def _budget_exhausted(self) -> bool:
+        return (
+            self.max_llm_calls_per_run > 0 and self.llm_calls_this_run >= self.max_llm_calls_per_run
+        )
+
+    def _handle_provider_success(
+        self,
+        *,
+        publication: Publication,
+        result: Publication,
+        name: str,
+        config: ProviderConfig,
+        duration: float,
+        prompt: str,
+        prompt_version: str,
+        rendered_prompt: str,
+        content_key: str,
+    ) -> Publication:
+        self.last_provider = name
+        self.last_model = config.model
+        self.last_duration = duration
+        if self.rewrite_cache is not None:
+            self.rewrite_cache.set(
+                model=config.model,
+                prompt_version=prompt_version,
+                prompt=rendered_prompt,
+                content=content_key,
+                result_text=str(result.text),
+                prompt_name=prompt,
+            )
+        self.logger.info(
+            "ProviderManager: success with provider %s (%.2fs)",
+            name,
+            duration,
+        )
+        return result
+
+    def _retry_provider_after_rate_limit(
+        self,
+        *,
+        name: str,
+        provider: BaseProvider,
+        config: ProviderConfig,
+        publication: Publication,
+        rendered_prompt: str,
+        prompt: str,
+        prompt_version: str,
+        content_key: str,
+        task: str,
+        sleep_for: float,
+    ) -> Publication | None:
+        if wait_interruptible(sleep_for):
+            self.logger.info(
+                "ProviderManager: shutdown requested during rate-limit wait; keeping original"
+            )
+            return publication
+        if self._budget_exhausted():
+            self.logger.warning(
+                "ProviderManager: LLM budget exhausted (%s calls); keeping original",
+                self.llm_calls_this_run,
+            )
+            return publication
+        started = time.perf_counter()
+        try:
+            self.logger.info(
+                "ProviderManager: retrying provider %s after rate limit (prompt=%s task=%s)",
+                name,
+                prompt,
+                task,
+            )
+            self.llm_calls_this_run += 1
+            result = provider.rewrite(publication, rendered_prompt)
+            duration = time.perf_counter() - started
+            if result is None or not str(getattr(result, "text", "") or "").strip():
+                return None
+            return self._handle_provider_success(
+                publication=publication,
+                result=result,
+                name=name,
+                config=config,
+                duration=duration,
+                prompt=prompt,
+                prompt_version=prompt_version,
+                rendered_prompt=rendered_prompt,
+                content_key=content_key,
+            )
+        except (
+            ProviderAuthError,
+            ProviderPermanentError,
+            ProviderRateLimitError,
+            ProviderTransientError,
+        ) as exc:
+            self.last_duration = time.perf_counter() - started
+            self.logger.error(
+                "ProviderManager: provider %s rate-limit retry failed: %s",
+                name,
+                exc,
+            )
+            return None
+        except Exception as exc:  # noqa: BLE001
+            self.last_duration = time.perf_counter() - started
+            self.logger.exception(
+                "ProviderManager: provider %s rate-limit retry failed: %s",
+                name,
+                exc,
+            )
+            return None
+
     def _build_variables(self, publication: Publication) -> dict[str, str]:
         return {
             "text": self._truncate(getattr(publication, "text", "") or ""),
@@ -347,23 +463,21 @@ class ProviderManager:
 
         task = self._task_for_prompt(prompt)
         providers = self._providers_for_task(task)
-        model_hint = providers[0][2].model if providers else "none"
         if self.rewrite_cache is not None:
             cached = self.rewrite_cache.get(
-                model=model_hint,
                 prompt_version=prompt_version,
                 prompt=rendered_prompt,
                 content=content_key,
             )
             if cached is not None:
                 self.cache_hits_this_run += 1
-                result = replace(publication, text=cached)
+                result = replace(publication, text=cached.result_text)
                 self.last_provider = "cache"
-                self.last_model = "rewrite_cache"
+                self.last_model = cached.model or "rewrite_cache"
                 self.logger.info("ProviderManager: served rewrite from cache")
                 return result
 
-        if self.max_llm_calls_per_run > 0 and self.llm_calls_this_run >= self.max_llm_calls_per_run:
+        if self._budget_exhausted():
             self.logger.warning(
                 "ProviderManager: LLM budget exhausted (%s calls); keeping original",
                 self.llm_calls_this_run,
@@ -375,6 +489,12 @@ class ProviderManager:
             return publication
 
         for name, provider, config in providers:
+            if self._budget_exhausted():
+                self.logger.warning(
+                    "ProviderManager: LLM budget exhausted (%s calls); keeping original",
+                    self.llm_calls_this_run,
+                )
+                return publication
             started = time.perf_counter()
             try:
                 self.logger.info(
@@ -398,24 +518,17 @@ class ProviderManager:
                         name,
                     )
                     continue
-                self.last_provider = name
-                self.last_model = config.model
-                self.last_duration = duration
-                if self.rewrite_cache is not None:
-                    self.rewrite_cache.set(
-                        model=config.model,
-                        prompt_version=prompt_version,
-                        prompt=rendered_prompt,
-                        content=content_key,
-                        result_text=str(result.text),
-                        prompt_name=prompt,
-                    )
-                self.logger.info(
-                    "ProviderManager: success with provider %s (%.2fs)",
-                    name,
-                    duration,
+                return self._handle_provider_success(
+                    publication=publication,
+                    result=result,
+                    name=name,
+                    config=config,
+                    duration=duration,
+                    prompt=prompt,
+                    prompt_version=prompt_version,
+                    rendered_prompt=rendered_prompt,
+                    content_key=content_key,
                 )
-                return result
             except ProviderAuthError as exc:
                 self.last_duration = time.perf_counter() - started
                 self._skipped_providers.add(name)
@@ -425,15 +538,45 @@ class ProviderManager:
                     exc,
                 )
                 continue
-            except ProviderRateLimitError as exc:
+            except ProviderPermanentError as exc:
                 self.last_duration = time.perf_counter() - started
-                if exc.retry_after is not None and exc.retry_after > 0:
-                    time.sleep(exc.retry_after)
+                self._skipped_providers.add(name)
                 self.logger.error(
-                    "ProviderManager: provider %s rate limited: %s",
+                    "ProviderManager: provider %s permanent failure, skipping for run: %s",
                     name,
                     exc,
                 )
+                continue
+            except ProviderRateLimitError as exc:
+                self.last_duration = time.perf_counter() - started
+                retry_after = exc.retry_after
+                if (
+                    retry_after is not None
+                    and 0 < retry_after <= PROVIDER_RATE_LIMIT_MAX_SLEEP_SECONDS
+                ):
+                    sleep_for = min(retry_after, PROVIDER_RATE_LIMIT_MAX_SLEEP_SECONDS)
+                    retry_result = self._retry_provider_after_rate_limit(
+                        name=name,
+                        provider=provider,
+                        config=config,
+                        publication=publication,
+                        rendered_prompt=rendered_prompt,
+                        prompt=prompt,
+                        prompt_version=prompt_version,
+                        content_key=content_key,
+                        task=task,
+                        sleep_for=sleep_for,
+                    )
+                    if retry_result is publication:
+                        return publication
+                    if retry_result is not None:
+                        return retry_result
+                else:
+                    self.logger.error(
+                        "ProviderManager: provider %s rate limited: %s",
+                        name,
+                        exc,
+                    )
                 continue
             except ProviderTransientError as exc:
                 self.last_duration = time.perf_counter() - started

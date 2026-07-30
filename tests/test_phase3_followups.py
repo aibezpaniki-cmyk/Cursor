@@ -189,7 +189,7 @@ class FailedPermanentTests(unittest.TestCase):
 
 
 class RewriteCacheKeyTests(unittest.TestCase):
-    def test_different_model_is_cache_miss(self) -> None:
+    def test_model_is_not_part_of_cache_key(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cache = RewriteCache(Path(tmp) / "c.db", ttl_hours=24)
             cache.set(
@@ -199,23 +199,10 @@ class RewriteCacheKeyTests(unittest.TestCase):
                 content="body",
                 result_text="out-a",
             )
-            self.assertEqual(
-                cache.get(
-                    model="model-a",
-                    prompt_version="v1",
-                    prompt="p",
-                    content="body",
-                ),
-                "out-a",
-            )
-            self.assertIsNone(
-                cache.get(
-                    model="model-b",
-                    prompt_version="v1",
-                    prompt="p",
-                    content="body",
-                )
-            )
+            hit = cache.get(prompt_version="v1", prompt="p", content="body")
+            assert hit is not None
+            self.assertEqual(hit.result_text, "out-a")
+            self.assertEqual(hit.model, "model-a")
 
     def test_ttl_expiry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,7 +223,7 @@ class RewriteCacheKeyTests(unittest.TestCase):
             conn.execute("UPDATE rewrite_cache SET created_at = ?", (old,))
             conn.commit()
             conn.close()
-            self.assertIsNone(cache.get(model="m", prompt_version="v", prompt="p", content="c"))
+            self.assertIsNone(cache.get(prompt_version="v", prompt="p", content="c"))
 
 
 class RateLimitExhaustedTests(unittest.TestCase):

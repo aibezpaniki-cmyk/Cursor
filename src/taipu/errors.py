@@ -76,3 +76,7 @@ class ProviderRateLimitError(ProviderError):
 
 class ProviderTransientError(ProviderError):
     """Transient network / server failure — try the next provider."""
+
+
+class ProviderPermanentError(ProviderError):
+    """Non-retryable client/request error — skip provider for the rest of the run."""

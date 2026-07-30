@@ -7,31 +7,20 @@ from typing import TYPE_CHECKING
 
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from taipu.errors import (
     ProviderAuthError,
+    ProviderPermanentError,
     ProviderRateLimitError,
     ProviderTransientError,
 )
+from taipu.http import GET_RETRY
 from taipu.logger import get_logger
 from taipu.providers.base_provider import BaseProvider
 from taipu.providers.settings import ProviderConfig
 
 if TYPE_CHECKING:
     from taipu.processor import Publication
-
-# Mirror telegram_client._GET_RETRY: GET-only adapter retries; POST is never auto-retried.
-_GET_RETRY = Retry(
-    total=3,
-    connect=3,
-    read=3,
-    status=3,
-    backoff_factor=0.5,
-    status_forcelist=(500, 502, 503, 504),
-    allowed_methods=frozenset({"GET"}),
-    raise_on_status=False,
-)
 
 
 class OpenAICompatibleProvider(BaseProvider):
@@ -46,7 +35,7 @@ class OpenAICompatibleProvider(BaseProvider):
     @staticmethod
     def _build_session() -> requests.Session:
         session = requests.Session()
-        adapter = HTTPAdapter(max_retries=_GET_RETRY)
+        adapter = HTTPAdapter(max_retries=GET_RETRY)
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session
@@ -74,7 +63,8 @@ class OpenAICompatibleProvider(BaseProvider):
         if not api_key:
             raise ProviderAuthError(f"{self.config.name}: API key is not configured")
 
-        url = f"{self.config.base_url}/chat/completions"
+        base_url = self.config.base_url.rstrip("/")
+        url = f"{base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -112,17 +102,21 @@ class OpenAICompatibleProvider(BaseProvider):
                 f"{self.config.name}: HTTP {response.status_code}: {response.text[:500]}"
             )
         if response.status_code == 429:
-            retry_after = _parse_retry_after(response)
+            retry_after = parse_retry_after(response)
             raise ProviderRateLimitError(
                 f"{self.config.name}: HTTP 429: {response.text[:500]}",
                 retry_after=retry_after,
+            )
+        if response.status_code in {400, 404, 422}:
+            raise ProviderPermanentError(
+                f"{self.config.name}: HTTP {response.status_code}: {response.text[:500]}"
             )
         if response.status_code >= 500:
             raise ProviderTransientError(
                 f"{self.config.name}: HTTP {response.status_code}: {response.text[:500]}"
             )
         if response.status_code >= 400:
-            raise ProviderTransientError(
+            raise ProviderPermanentError(
                 f"{self.config.name}: HTTP {response.status_code}: {response.text[:500]}"
             )
 
@@ -143,7 +137,7 @@ class OpenAICompatibleProvider(BaseProvider):
         return text
 
 
-def _parse_retry_after(response: requests.Response) -> float | None:
+def parse_retry_after(response: requests.Response) -> float | None:
     raw = response.headers.get("Retry-After")
     if raw is None:
         return None
