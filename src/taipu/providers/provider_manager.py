@@ -1,4 +1,4 @@
-"""Automatic AI provider selection with fallback chain."""
+"""Automatic AI provider selection with configurable per-task routing."""
 
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from taipu.errors import ProviderAuthError, ProviderRateLimitError, ProviderTransientError
 from taipu.logger import get_logger
 from taipu.providers.base_provider import BaseProvider
 from taipu.providers.huggingface_provider import HuggingFaceProvider
 from taipu.providers.hydra_provider import HydraProvider
 from taipu.providers.mock_provider import MockProvider
+from taipu.providers.openai_compatible_provider import OpenAICompatibleProvider
 from taipu.providers.openrouter_provider import OpenRouterProvider
 from taipu.providers.prompt_manager import PromptManager, PromptNotFoundError
 from taipu.providers.rewrite_cache import RewriteCache
@@ -27,26 +29,34 @@ class ProviderManager:
 
     Prompt text is loaded via ``PromptManager`` (no hardcoded prompts).
 
-    When ``ai_provider`` is ``auto``, the fallback chain is:
-    1. OpenRouter
-    2. Hydra
-    3. HuggingFace
-    4. Return the original ``Publication`` unchanged
+    When ``ai_provider`` is ``auto``, providers are chosen from the configured
+    routing table per task (rewrite / summary / title / seo), falling back to
+    ``routing["default"]`` and then the legacy chain
+    (openrouter → hydra → huggingface).
 
     When ``ai_provider`` is a specific name (including ``mock``), only that
-    provider is used.
+    provider is used for every task.
 
     Budget controls:
     - ``max_input_chars`` truncates content fed into prompts
     - ``max_llm_calls_per_run`` caps live provider calls per run
-    - ``RewriteCache`` (sha256 of prompt+content) skips repeat LLM work
+    - ``RewriteCache`` (sha256 of model+prompt_version+prompt+content) skips repeat LLM work
     """
 
-    CHAIN = ("openrouter", "hydra", "huggingface")
+    LEGACY_CHAIN = ("openrouter", "hydra", "huggingface")
+    CHAIN = LEGACY_CHAIN  # backward compatibility
     DEFAULT_PROMPT = "telegram"
     DEFAULT_MODE = "auto"
     DEFAULT_MAX_INPUT_CHARS = 8000
     DEFAULT_MAX_LLM_CALLS = 20
+    PROMPT_TO_TASK = {
+        "telegram": "rewrite",
+        "summary": "summary",
+        "title": "title",
+        "seo": "seo",
+    }
+    ROUTING_KEYS = frozenset({"rewrite", "summary", "title", "seo", "default"})
+    META_KEYS = frozenset({"providers", "routing"})
 
     def __init__(
         self,
@@ -84,17 +94,75 @@ class ProviderManager:
             )
         else:
             self.rewrite_cache = None
-        self._providers = self._build_providers()
+        legacy_raw, custom_raw, routing_raw = self._split_config(self.ai_providers)
+        self._routing = self._parse_routing(routing_raw)
+        self._registry = self._build_registry(legacy_raw, custom_raw)
+        self._validate_routing()
         self.last_provider: str = ""
         self.last_model: str = ""
         self.last_duration: float = 0.0
         self.llm_calls_this_run: int = 0
         self.cache_hits_this_run: int = 0
+        self._skipped_providers: set[str] = set()
 
     def reset_run_budget(self) -> None:
         """Reset per-run LLM call counters (call at the start of each pipeline run)."""
         self.llm_calls_this_run = 0
         self.cache_hits_this_run = 0
+        self._skipped_providers.clear()
+
+    def close(self) -> None:
+        """Close owned HTTP sessions (OpenAI-compatible providers)."""
+        seen: set[int] = set()
+        for provider, _config in self._registry.values():
+            provider_id = id(provider)
+            if provider_id in seen:
+                continue
+            seen.add(provider_id)
+            close_fn = getattr(provider, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception:  # noqa: BLE001
+                    self.logger.exception(
+                        "ProviderManager.close: failed to close provider %s",
+                        getattr(_config, "name", provider),
+                    )
+
+    @classmethod
+    def _split_config(
+        cls,
+        raw: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        legacy: dict[str, Any] = {}
+        custom: dict[str, Any] = {}
+        routing: dict[str, Any] = {}
+        for key, value in raw.items():
+            lowered = str(key).strip().lower()
+            if lowered == "providers" and isinstance(value, dict):
+                custom = dict(value)
+            elif lowered == "routing" and isinstance(value, dict):
+                routing = dict(value)
+            else:
+                legacy[lowered] = value
+        return legacy, custom, routing
+
+    @property
+    def _providers(self) -> list[tuple[str, BaseProvider, ProviderConfig]]:
+        """Backward-compatible view of the rewrite-task provider chain."""
+        return self._providers_for_task("rewrite")
+
+    def _parse_routing(self, raw: dict[str, Any]) -> dict[str, list[str]]:
+        parsed: dict[str, list[str]] = {}
+        for task, names in raw.items():
+            key = str(task).strip().lower()
+            if not key:
+                continue
+            if isinstance(names, list):
+                parsed[key] = [str(name).strip().lower() for name in names if str(name).strip()]
+            elif isinstance(names, str) and names.strip():
+                parsed[key] = [names.strip().lower()]
+        return parsed
 
     def _provider_builders(
         self,
@@ -115,30 +183,26 @@ class ProviderManager:
             timeout=1,
         )
 
-    def _build_providers(self) -> list[tuple[str, BaseProvider, ProviderConfig]]:
+    def _build_registry(
+        self,
+        legacy_raw: dict[str, Any],
+        custom_raw: dict[str, Any],
+    ) -> dict[str, tuple[BaseProvider, ProviderConfig]]:
+        registry: dict[str, tuple[BaseProvider, ProviderConfig]] = {}
         network_builders = self._provider_builders()
-        known = set(network_builders) | {"mock"}
-        if self.ai_provider == "auto":
-            names: tuple[str, ...] = self.CHAIN
-        elif self.ai_provider in known:
-            names = (self.ai_provider,)
-        else:
-            self.logger.error(
-                "ProviderManager: unknown ai_provider=%s; no providers registered",
-                self.ai_provider,
-            )
-            return []
 
-        providers: list[tuple[str, BaseProvider, ProviderConfig]] = []
-        for name in names:
-            if name == "mock":
-                config = self._mock_config()
-                providers.append((name, MockProvider(), config))
-                self.logger.info("ProviderManager: registered provider %s", name)
+        config = self._mock_config()
+        registry["mock"] = (MockProvider(), config)
+        self.logger.info("ProviderManager: registered provider mock")
+
+        for name, raw in legacy_raw.items():
+            if name in self.META_KEYS or name == "mock":
                 continue
-
-            raw = self.ai_providers.get(name, {})
-            config = ProviderConfig.from_dict(name, raw if isinstance(raw, dict) else {})
+            if name not in network_builders:
+                self.logger.warning("ProviderManager: unknown legacy provider %s", name)
+                continue
+            settings = raw if isinstance(raw, dict) else {}
+            config = ProviderConfig.from_dict(name, settings)
             if not config.is_ready():
                 self.logger.warning(
                     "ProviderManager: skip %s (disabled or incomplete config)",
@@ -146,14 +210,79 @@ class ProviderManager:
                 )
                 continue
             builder = network_builders[name]
-            providers.append((name, builder(config), config))
+            registry[name] = (builder(config), config)
             self.logger.info("ProviderManager: registered provider %s", name)
 
-        if not providers:
+        for name, raw in custom_raw.items():
+            key = str(name).strip().lower()
+            if not key:
+                continue
+            settings = raw if isinstance(raw, dict) else {}
+            provider_type = str(settings.get("type", "") or "").strip().lower()
+            if provider_type != "openai_compatible":
+                self.logger.warning(
+                    "ProviderManager: skip %s (unsupported type %r)",
+                    key,
+                    provider_type or "missing",
+                )
+                continue
+            config = ProviderConfig.from_dict(key, settings)
+            if not config.is_ready():
+                self.logger.warning(
+                    "ProviderManager: skip %s (disabled or incomplete config)",
+                    key,
+                )
+                continue
+            registry[key] = (OpenAICompatibleProvider(config), config)
+            self.logger.info("ProviderManager: registered provider %s", key)
+
+        if len(registry) == 1 and "mock" in registry:
             self.logger.warning(
-                "ProviderManager: no AI providers configured; "
-                "publications will pass through unchanged"
+                "ProviderManager: no network AI providers configured; "
+                "publications will pass through unchanged unless mock is routed"
             )
+        return registry
+
+    def _validate_routing(self) -> None:
+        for task, names in self._routing.items():
+            for name in names:
+                if name not in self._registry:
+                    self.logger.error(
+                        "ProviderManager: unknown provider %s in routing[%s], skipping",
+                        name,
+                        task,
+                    )
+
+    def _task_for_prompt(self, prompt: str) -> str:
+        return self.PROMPT_TO_TASK.get(prompt, "default")
+
+    def _resolve_chain_names(self, task: str) -> tuple[str, ...]:
+        known = set(self._registry)
+        if self.ai_provider == "auto":
+            routed = self._routing.get(task) or self._routing.get("default")
+            if routed:
+                names = tuple(name for name in routed if name in known)
+                if names:
+                    return names
+            return self.LEGACY_CHAIN
+        if self.ai_provider in known:
+            return (self.ai_provider,)
+        self.logger.error(
+            "ProviderManager: unknown ai_provider=%s; no providers registered",
+            self.ai_provider,
+        )
+        return ()
+
+    def _providers_for_task(self, task: str) -> list[tuple[str, BaseProvider, ProviderConfig]]:
+        providers: list[tuple[str, BaseProvider, ProviderConfig]] = []
+        for name in self._resolve_chain_names(task):
+            if name in self._skipped_providers:
+                continue
+            entry = self._registry.get(name)
+            if entry is None:
+                continue
+            provider, config = entry
+            providers.append((name, provider, config))
         return providers
 
     def _truncate(self, text: str) -> str:
@@ -216,7 +345,9 @@ class ProviderManager:
         except Exception as exc:  # noqa: BLE001
             self.logger.debug("ProviderManager: prompt version fallback (%s)", exc)
 
-        model_hint = self._providers[0][2].model if self._providers else "none"
+        task = self._task_for_prompt(prompt)
+        providers = self._providers_for_task(task)
+        model_hint = providers[0][2].model if providers else "none"
         if self.rewrite_cache is not None:
             cached = self.rewrite_cache.get(
                 model=model_hint,
@@ -239,17 +370,18 @@ class ProviderManager:
             )
             return publication
 
-        if not self._providers:
+        if not providers:
             self.logger.info("ProviderManager: no providers available, keeping original text")
             return publication
 
-        for name, provider, config in self._providers:
+        for name, provider, config in providers:
             started = time.perf_counter()
             try:
                 self.logger.info(
-                    "ProviderManager: trying provider %s (prompt=%s)",
+                    "ProviderManager: trying provider %s (prompt=%s task=%s)",
                     name,
                     prompt,
+                    task,
                 )
                 self.llm_calls_this_run += 1
                 result = provider.rewrite(publication, rendered_prompt)
@@ -284,9 +416,36 @@ class ProviderManager:
                     duration,
                 )
                 return result
-            except Exception as exc:  # noqa: BLE001 — fall through to next provider
+            except ProviderAuthError as exc:
+                self.last_duration = time.perf_counter() - started
+                self._skipped_providers.add(name)
+                self.logger.error(
+                    "ProviderManager: provider %s auth failed, skipping for run: %s",
+                    name,
+                    exc,
+                )
+                continue
+            except ProviderRateLimitError as exc:
+                self.last_duration = time.perf_counter() - started
+                if exc.retry_after is not None and exc.retry_after > 0:
+                    time.sleep(exc.retry_after)
+                self.logger.error(
+                    "ProviderManager: provider %s rate limited: %s",
+                    name,
+                    exc,
+                )
+                continue
+            except ProviderTransientError as exc:
                 self.last_duration = time.perf_counter() - started
                 self.logger.error(
+                    "ProviderManager: provider %s transient failure: %s",
+                    name,
+                    exc,
+                )
+                continue
+            except Exception as exc:  # noqa: BLE001 — fall through to next provider
+                self.last_duration = time.perf_counter() - started
+                self.logger.exception(
                     "ProviderManager: provider %s failed: %s",
                     name,
                     exc,

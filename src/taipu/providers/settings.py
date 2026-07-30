@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +21,10 @@ class ProviderConfig:
     model: str
     enabled: bool = True
     timeout: int = 60
+    api_key_env: str = ""
+    max_tokens: int = 4096
+    temperature: float = 0.3
+    provider_type: str = ""
 
     @classmethod
     def from_dict(cls, name: str, raw: dict[str, Any] | None) -> ProviderConfig:
@@ -31,11 +36,23 @@ class ProviderConfig:
             model=str(data.get("model", "") or "").strip(),
             enabled=bool(data.get("enabled", True)),
             timeout=int(data.get("timeout", 60) or 60),
+            api_key_env=str(data.get("api_key_env", "") or "").strip(),
+            max_tokens=int(data.get("max_tokens", 4096) or 4096),
+            temperature=float(data.get("temperature", 0.3) or 0.3),
+            provider_type=str(data.get("type", "") or "").strip().lower(),
         )
+
+    def resolved_api_key(self) -> str:
+        if self.api_key:
+            return self.api_key
+        if self.api_key_env:
+            return os.environ.get(self.api_key_env, "").strip()
+        return ""
 
     def is_ready(self) -> bool:
         """Return True when the provider can be called."""
-        return bool(self.enabled and self.api_key and self.base_url and self.model)
+        has_key = bool(self.api_key or self.api_key_env)
+        return bool(self.enabled and self.base_url and self.model and has_key)
 
 
 def openai_chat_rewrite(

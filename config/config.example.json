@@ -3,7 +3,7 @@
   "CHANNEL_ID": "@your_channel_username",
   "TIMEZONE": "Europe/Moscow",
   "LOG_LEVEL": "INFO",
-  "ai_provider": "auto",
+  "ai_provider": "mock",
   "enable_rewrite": true,
   "enable_title": true,
   "enable_summary": true,
@@ -24,25 +24,44 @@
   ],
   "AI_PROVIDERS": {
     "openrouter": {
-      "enabled": true,
+      "enabled": false,
       "api_key": "YOUR_OPENROUTER_API_KEY",
       "base_url": "https://openrouter.ai/api/v1",
       "model": "openai/gpt-4o-mini",
       "timeout": 60
     },
     "hydra": {
-      "enabled": true,
+      "enabled": false,
       "api_key": "YOUR_HYDRA_API_KEY",
       "base_url": "https://api.hydraai.ru/v1",
       "model": "gpt-4o-mini",
       "timeout": 60
     },
     "huggingface": {
-      "enabled": true,
+      "enabled": false,
       "api_key": "YOUR_HUGGINGFACE_TOKEN",
       "base_url": "https://api-inference.huggingface.co/models",
       "model": "mistralai/Mistral-7B-Instruct-v0.3",
       "timeout": 90
+    },
+    "providers": {
+      "local_llm": {
+        "type": "openai_compatible",
+        "enabled": false,
+        "base_url": "http://localhost:11434/v1",
+        "api_key_env": "LOCAL_LLM_API_KEY",
+        "model": "llama3",
+        "timeout": 60,
+        "max_tokens": 2048,
+        "temperature": 0.3
+      }
+    },
+    "routing": {
+      "rewrite": ["mock"],
+      "summary": ["mock"],
+      "title": ["mock"],
+      "seo": ["mock"],
+      "default": ["mock"]
     }
   },
   "FIRECRAWL": {

@@ -56,3 +56,23 @@ class SendUncertainError(PublishError):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, retryable=True, uncertain=True)
+
+
+class ProviderError(Exception):
+    """Base AI provider error."""
+
+
+class ProviderAuthError(ProviderError):
+    """Authentication / authorization failure — skip provider for the rest of the run."""
+
+
+class ProviderRateLimitError(ProviderError):
+    """Rate limit exceeded — respect ``retry_after`` then try the next provider."""
+
+    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class ProviderTransientError(ProviderError):
+    """Transient network / server failure — try the next provider."""

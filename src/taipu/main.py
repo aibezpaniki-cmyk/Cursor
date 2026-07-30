@@ -100,8 +100,8 @@ class Services:
     Components that intentionally need **no** ``close()`` (they open a fresh
     SQLite connection per operation and release it in a ``finally`` block):
     ``Database``, ``DuplicateDetector``, ``MemoryManager``, ``PublisherManager``,
-    ``FeedConditionStore``, ``QualityChecker``, ``ProviderManager`` (except its
-    ``rewrite_cache``), ``ResearchManager``, ``ContentManager``.
+    ``FeedConditionStore``, ``QualityChecker``, ``ProviderManager`` (except
+    OpenAI-compatible provider HTTP sessions), ``ResearchManager``, ``ContentManager``.
 
     Config is intentionally **not** re-read between ``--loop`` cycles: it is
     loaded once in ``main()`` before ``build_runtime`` is called, and every
@@ -151,6 +151,10 @@ class Services:
             self.rss_reader.close()
         except Exception:  # noqa: BLE001
             self.logger.exception("Services.close: failed to close RSS reader")
+        try:
+            self.provider_manager.close()
+        except Exception:  # noqa: BLE001
+            self.logger.exception("Services.close: failed to close provider sessions")
         cache = self.provider_manager.rewrite_cache
         if cache is not None:
             try:
@@ -233,6 +237,7 @@ def build_runtime(
             cache_db_path=root / "data" / "rewrite_cache.db",
             rewrite_cache_ttl_hours=config.rewrite_cache_ttl_hours,
         )
+        stack.callback(provider_manager.close)
         parser_manager = ParserManager(
             firecrawl=config.firecrawl,
             scrapecreators=config.scrapecreators,
