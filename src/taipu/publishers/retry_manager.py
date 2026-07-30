@@ -21,8 +21,10 @@ class RetryManager:
     retries are GET-only; ``publish_max_attempts`` (default 3) caps queue
     retries for a claimed publication.
 
-    ``SendUncertainError`` (POST timeout / connection abort) uses status
+    ``SendUncertainError`` (POST read-timeout / mid-send abort) uses status
     ``unknown`` with at most one automatic retry, then ``needs_manual_review``.
+    Lifetime budget ``max_total_attempts`` (default 10) is never reset by
+    ``drain_retries``.
     """
 
     # First failure → unknown; one more attempt; then needs_manual_review.
@@ -74,9 +76,14 @@ class RetryManager:
           ``failed_permanent``.
         - Retryable errors within ``max_attempts`` → ``retry``.
         - Retryable errors after exhausting ``max_attempts`` → ``failed``
-          (eligible for ``drain_retries``).
-        - ``SendUncertainError`` → ``unknown`` (at most one retry), then
-          ``needs_manual_review``.
+          (eligible for manual ``drain_retries``).
+        - ``SendUncertainError``: if ``attempts`` (after increment) is still
+          ``< UNCERTAIN_MAX_ATTEMPTS`` → ``unknown`` (one retry). If
+          ``attempts >= UNCERTAIN_MAX_ATTEMPTS`` already (e.g. prior cycle
+          raised attempts without an uncertain retry slot left) →
+          ``needs_manual_review`` with **no** further uncertain retry.
+        - When ``total_attempts`` reaches ``max_total_attempts`` →
+          ``needs_manual_review`` regardless of retryable/uncertain.
         """
         if exc is not None and isinstance(exc, PublishError):
             retryable = bool(exc.retryable)
@@ -87,7 +94,28 @@ class RetryManager:
                 retry_after = float(exc.retry_after)
 
         attempts = int(item.attempts) + 1
+        total_attempts = int(item.total_attempts) + 1
         max_attempts = int(item.max_attempts or self.max_attempts)
+        max_total = int(item.max_total_attempts or 10)
+
+        if total_attempts >= max_total:
+            self.queue.mark_needs_manual_review(
+                item.id,
+                attempts=attempts,
+                error=f"{error} (total_attempts={total_attempts}/{max_total})",
+                duration=duration,
+                total_attempts=total_attempts,
+            )
+            self.logger.error(
+                "RetryManager: needs_manual_review (total budget) platform=%s "
+                "id=%s total_attempts=%s/%s error=%s",
+                item.platform,
+                item.id,
+                total_attempts,
+                max_total,
+                error,
+            )
+            return "needs_manual_review"
 
         if uncertain:
             if attempts < self.UNCERTAIN_MAX_ATTEMPTS:
@@ -98,6 +126,7 @@ class RetryManager:
                     next_retry_at=next_at,
                     error=error,
                     duration=duration,
+                    total_attempts=total_attempts,
                 )
                 self.logger.warning(
                     "RetryManager: uncertain send platform=%s id=%s attempt=%s "
@@ -115,6 +144,7 @@ class RetryManager:
                 attempts=attempts,
                 error=error,
                 duration=duration,
+                total_attempts=total_attempts,
             )
             self.logger.error(
                 "RetryManager: needs_manual_review platform=%s id=%s attempts=%s "
@@ -132,6 +162,7 @@ class RetryManager:
                 attempts=attempts,
                 error=error,
                 duration=duration,
+                total_attempts=total_attempts,
             )
             self.logger.error(
                 "RetryManager: failed_permanent platform=%s id=%s error=%s",
@@ -149,6 +180,7 @@ class RetryManager:
                 next_retry_at=next_at,
                 error=error,
                 duration=duration,
+                total_attempts=total_attempts,
             )
             self.logger.warning(
                 "RetryManager: retry platform=%s id=%s attempt=%s/%s next=%s error=%s",
@@ -166,6 +198,7 @@ class RetryManager:
             attempts=attempts,
             error=error,
             duration=duration,
+            total_attempts=total_attempts,
         )
         self.logger.error(
             "RetryManager: failed (attempts exhausted) platform=%s id=%s attempts=%s error=%s",

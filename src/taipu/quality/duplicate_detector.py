@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 from taipu.quality.similarity import is_similar, similarity_ratio
 
@@ -45,9 +46,7 @@ class DuplicateDetector:
 
     @contextmanager
     def _connect(self) -> Generator[sqlite3.Connection, None, None]:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.db_path)
-        connection.row_factory = sqlite3.Row
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -127,8 +126,7 @@ class DuplicateDetector:
                     return True, f"exact content_hash match (id={row['id']})"
 
                 rows = connection.execute(
-                    "SELECT id, title, content FROM published_articles "
-                    "ORDER BY id DESC LIMIT 200"
+                    "SELECT id, title, content FROM published_articles ORDER BY id DESC LIMIT 200"
                 ).fetchall()
         except sqlite3.Error as exc:
             self.logger.error("DuplicateDetector.check_duplicate failed: %s", exc)
@@ -203,7 +201,7 @@ class DuplicateDetector:
         try:
             with self._connect() as connection:
                 rows = connection.execute(
-                    "SELECT content, title FROM published_articles " "ORDER BY id DESC LIMIT ?",
+                    "SELECT content, title FROM published_articles ORDER BY id DESC LIMIT ?",
                     (max(0, int(limit)),),
                 ).fetchall()
             values = [str(row["content"] or row["title"] or "") for row in rows]

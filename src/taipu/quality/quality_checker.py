@@ -17,7 +17,7 @@ _MD_RE = re.compile(
     re.MULTILINE,
 )
 _EMOJI_RE = re.compile(
-    "[" "\U0001f300-\U0001faff" "\U00002700-\U000027bf" "\U0001f1e0-\U0001f1ff" "]+",
+    "[\U0001f300-\U0001faff\U00002700-\U000027bf\U0001f1e0-\U0001f1ff]+",
     flags=re.UNICODE,
 )
 _SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+")
@@ -147,9 +147,7 @@ class QualityChecker:
 
         score = max(0, min(100, int(score)))
         if score < self.minimum_quality_score:
-            errors.append(
-                f"quality score below minimum " f"({score} < {self.minimum_quality_score})"
-            )
+            errors.append(f"quality score below minimum ({score} < {self.minimum_quality_score})")
 
         valid = (not errors) and (not duplicates) and (score >= self.minimum_quality_score)
 

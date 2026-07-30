@@ -20,6 +20,7 @@ STATUSES = (
     "unknown",
     "needs_manual_review",
     "waiting_part",
+    "cancelled",
 )
 
 

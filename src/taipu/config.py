@@ -34,6 +34,8 @@ class Config:
         "rss_max_workers": 5,
         "telegram_min_interval_seconds": 3.0,
         "rewrite_cache_ttl_hours": 168,
+        "loop_interval_seconds": 300.0,
+        "publish_max_total_attempts": 10,
     }
     ALLOWED_AI_MODES = {
         "auto",
@@ -197,6 +199,26 @@ class Config:
         self.publish_retry_base_delay: float = float(
             self._data.get("publish_retry_base_delay", 30) or 30
         )
+        self.publish_max_total_attempts: int = max(
+            1,
+            int(
+                self._data.get(
+                    "publish_max_total_attempts",
+                    self.DEFAULTS["publish_max_total_attempts"],
+                )
+                or int(str(self.DEFAULTS["publish_max_total_attempts"]))
+            ),
+        )
+        self.loop_interval_seconds: float = max(
+            0.0,
+            float(
+                self._data.get(
+                    "loop_interval_seconds",
+                    self.DEFAULTS["loop_interval_seconds"],
+                )
+                or float(str(self.DEFAULTS["loop_interval_seconds"]))
+            ),
+        )
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -217,12 +239,12 @@ class Config:
             ) from exc
         except OSError as exc:
             raise ConfigError(
-                f"Unable to read config file: {self.path}\n" f"System error: {exc}"
+                f"Unable to read config file: {self.path}\nSystem error: {exc}"
             ) from exc
 
         if not isinstance(data, dict):
             raise ConfigError(
-                f"Config root must be a JSON object (got {type(data).__name__}): " f"{self.path}"
+                f"Config root must be a JSON object (got {type(data).__name__}): {self.path}"
             )
 
         return data
@@ -255,10 +277,10 @@ class Config:
         allowed_levels = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}
         if log_level not in allowed_levels:
             allowed = ", ".join(sorted(allowed_levels))
-            raise ConfigError(f"Invalid LOG_LEVEL: {log_level!r}\n" f"Allowed values: {allowed}")
+            raise ConfigError(f"Invalid LOG_LEVEL: {log_level!r}\nAllowed values: {allowed}")
 
         if "RSS_FEEDS" in self._data and not isinstance(self._data["RSS_FEEDS"], list):
-            raise ConfigError("RSS_FEEDS must be a JSON array of feed URLs.\n" f"File: {self.path}")
+            raise ConfigError(f"RSS_FEEDS must be a JSON array of feed URLs.\nFile: {self.path}")
 
         ai_provider = (
             str(self._data.get("ai_provider", self.DEFAULTS["ai_provider"])).strip().lower()
@@ -266,13 +288,11 @@ class Config:
         )
         if ai_provider not in self.ALLOWED_AI_MODES:
             allowed = ", ".join(sorted(self.ALLOWED_AI_MODES))
-            raise ConfigError(
-                f"Invalid ai_provider: {ai_provider!r}\n" f"Allowed values: {allowed}"
-            )
+            raise ConfigError(f"Invalid ai_provider: {ai_provider!r}\nAllowed values: {allowed}")
 
         if "AI_PROVIDERS" in self._data and not isinstance(self._data["AI_PROVIDERS"], dict):
             raise ConfigError(
-                "AI_PROVIDERS must be a JSON object of provider settings.\n" f"File: {self.path}"
+                f"AI_PROVIDERS must be a JSON object of provider settings.\nFile: {self.path}"
             )
 
         for section in ("FIRECRAWL", "SCRAPECREATORS", "HTML"):
@@ -284,11 +304,11 @@ class Config:
 
         if "PUBLISHERS" in self._data and not isinstance(self._data["PUBLISHERS"], dict):
             raise ConfigError(
-                "PUBLISHERS must be a JSON object of platform settings.\n" f"File: {self.path}"
+                f"PUBLISHERS must be a JSON object of platform settings.\nFile: {self.path}"
             )
 
         if "CONTENT_STUDIO" in self._data and not isinstance(self._data["CONTENT_STUDIO"], dict):
-            raise ConfigError("CONTENT_STUDIO must be a JSON object.\n" f"File: {self.path}")
+            raise ConfigError(f"CONTENT_STUDIO must be a JSON object.\nFile: {self.path}")
 
     @staticmethod
     def _as_bool(value: Any) -> bool:
@@ -484,5 +504,7 @@ class Config:
             "PUBLISHERS": publishers,
             "publish_max_attempts": self.publish_max_attempts,
             "publish_retry_base_delay": self.publish_retry_base_delay,
+            "publish_max_total_attempts": self.publish_max_total_attempts,
+            "loop_interval_seconds": self.loop_interval_seconds,
             "RSS_FEEDS": list(self.rss_feeds),
         }

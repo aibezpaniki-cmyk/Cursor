@@ -66,7 +66,7 @@ class ScrapeCreatorsParser(BaseParser):
 
         if response.status_code >= 400:
             raise ParserError(
-                f"ScrapeCreatorsParser HTTP {response.status_code}: " f"{response.text[:300]}"
+                f"ScrapeCreatorsParser HTTP {response.status_code}: {response.text[:300]}"
             )
 
         try:

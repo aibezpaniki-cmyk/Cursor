@@ -61,7 +61,7 @@ class InstagramPublisher(SocialPublisher):
         }
         if post.format == "reels":
             self.social_logger.info(
-                "InstagramPublisher: Reels interface selected " "(caption/hashtags/alt_text ready)"
+                "InstagramPublisher: Reels interface selected (caption/hashtags/alt_text ready)"
             )
         if self.endpoint:
             return super()._send(post)

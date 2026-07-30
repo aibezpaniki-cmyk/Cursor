@@ -10,7 +10,7 @@ from taipu.logger import get_logger
 _SENTENCE_RE = re.compile(r"[^.!?…]+[.!?…]+|[^.!?…]+$")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _EMOJI_RE = re.compile(
-    "[" "\U0001f300-\U0001faff" "\U00002700-\U000027bf" "\U0001f1e0-\U0001f1ff" "]+",
+    "[\U0001f300-\U0001faff\U00002700-\U000027bf\U0001f1e0-\U0001f1ff]+",
     flags=re.UNICODE,
 )
 

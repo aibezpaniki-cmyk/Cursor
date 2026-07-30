@@ -7,6 +7,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 
 DEFAULT_TTL_HOURS = 168  # 7 days
@@ -32,8 +33,7 @@ class RewriteCache:
         self.purge_expired()
 
     def _connect(self) -> sqlite3.Connection:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        return sqlite3.connect(self.db_path)
+        return connect_sqlite(self.db_path)
 
     def _ensure(self) -> None:
         connection = self._connect()

@@ -14,6 +14,7 @@ from typing import Any
 import feedparser
 import requests
 
+from taipu.db import connect_sqlite
 from taipu.logger import get_logger
 
 DEFAULT_USER_AGENT = "telegram-ai-publisher/0.1 (+https://github.com/aibezpaniki-cmyk/Cursor)"
@@ -54,8 +55,7 @@ class FeedConditionStore:
         self._ensure()
 
     def _connect(self) -> sqlite3.Connection:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        return sqlite3.connect(self.db_path)
+        return connect_sqlite(self.db_path)
 
     def _ensure(self) -> None:
         connection = self._connect()
@@ -283,9 +283,7 @@ class RSSReader:
     def _fetch_feed(self, feed_url: str) -> tuple[list[RSSEntry], PendingFeedCondition | None]:
         headers = {
             "User-Agent": self.user_agent,
-            "Accept": (
-                "application/rss+xml, application/atom+xml, " "application/xml, text/xml, */*"
-            ),
+            "Accept": ("application/rss+xml, application/atom+xml, application/xml, text/xml, */*"),
         }
         if self.condition_store is not None:
             etag, last_modified = self.condition_store.get(feed_url)

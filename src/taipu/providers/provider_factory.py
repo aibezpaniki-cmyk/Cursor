@@ -62,8 +62,7 @@ class ProviderFactory:
         config = ProviderConfig.from_dict(key, settings.get(key, {}))
         if not config.is_ready():
             raise RuntimeError(
-                f"AI provider {key!r} is not configured "
-                "(need enabled, api_key, base_url, model)."
+                f"AI provider {key!r} is not configured (need enabled, api_key, base_url, model)."
             )
 
         builders: dict[str, type[OpenRouterProvider | HydraProvider | HuggingFaceProvider]] = {
