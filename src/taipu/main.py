@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -68,16 +70,73 @@ def build_analytics(root: Path, db_path: Path) -> AnalyticsService:
     )
 
 
+@dataclass
+class Services:
+    """
+    Long-lived service handles shared across pipeline/agent runs.
+
+    Built exactly **once per process** from a single ``Config`` snapshot —
+    including under ``--loop``, where every cycle reuses the same instance
+    instead of rebuilding it. This matters for two reasons:
+
+    1. Resource lifetime: ``TelegramPublisher`` owns a ``requests.Session``
+       (connection pool); ``Database`` / ``DuplicateDetector`` /
+       ``MemoryManager`` / ``PublisherManager`` open short-lived SQLite
+       connections per operation. Rebuilding all of this every cycle without
+       ever calling ``close()`` accumulates unclosed sockets over a long
+       ``--loop`` run.
+    2. Correctness: ``TelegramPublisher._last_send_at`` (the 3s inter-message
+       throttle) must survive across cycles. Recreating the client every
+       cycle resets that timestamp to 0, defeating the throttle right at the
+       start of each cycle and risking Telegram 429s.
+
+    Config is intentionally **not** re-read between ``--loop`` cycles: it is
+    loaded once in ``main()`` before ``build_runtime`` is called, and every
+    service below is constructed from that one snapshot. Picking up
+    config.json edits (new RSS feeds, provider keys, publisher toggles, ...)
+    requires restarting the process (e.g. ``docker restart`` / systemd
+    restart). This is a deliberate simplification — hot-reloading individual
+    services when specific config keys change is not implemented.
+
+    Call :meth:`close` exactly once when the process is shutting down
+    (normal or via an exception); it is idempotent if called again.
+    """
+
+    logger: Any
+    database: Database
+    duplicate_detector: DuplicateDetector
+    quality_checker: QualityChecker
+    publisher: TelegramPublisher
+    provider_manager: ProviderManager
+    research_manager: ResearchManager
+    memory_manager: MemoryManager
+    publisher_manager: PublisherManager
+    content_manager: ContentManager
+    _closed: bool = field(default=False, init=False, repr=False)
+
+    def close(self) -> None:
+        """Release owned network resources (currently: the Telegram HTTP session)."""
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self.publisher.close()
+        except Exception:  # noqa: BLE001
+            self.logger.exception("Services.close: failed to close Telegram session")
+        self.logger.info("Services: closed")
+
+
 def build_runtime(
     config: Config,
     analytics: AnalyticsService,
     *,
     root: Path,
-) -> tuple[Any, ...] | int:
+) -> Services | int:
     """
     Shared service bootstrap for pipeline and agents.
 
-    Returns services tuple on success, or an int exit code on failure.
+    Returns a :class:`Services` instance on success, or an int exit code on
+    failure. Call once per process; see :class:`Services` for lifetime notes.
     """
     logger = setup_logger(log_level=config.log_level, log_dir=root / "logs")
     logger.info("Starting telegram-ai-publisher")
@@ -162,17 +221,17 @@ def build_runtime(
     )
     analytics.attach_content_studio(content_manager)
 
-    return (
-        logger,
-        database,
-        duplicate_detector,
-        quality_checker,
-        publisher,
-        provider_manager,
-        research_manager,
-        memory_manager,
-        publisher_manager,
-        content_manager,
+    return Services(
+        logger=logger,
+        database=database,
+        duplicate_detector=duplicate_detector,
+        quality_checker=quality_checker,
+        publisher=publisher,
+        provider_manager=provider_manager,
+        research_manager=research_manager,
+        memory_manager=memory_manager,
+        publisher_manager=publisher_manager,
+        content_manager=content_manager,
     )
 
 
@@ -186,33 +245,19 @@ def run_stats(config: Config, analytics: AnalyticsService, *, root: Path) -> int
     return 0
 
 
-def run_pipeline(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
-    runtime = build_runtime(config, analytics, root=root)
-    if isinstance(runtime, int):
-        return runtime
-    (
-        logger,
-        database,
-        duplicate_detector,
-        quality_checker,
-        publisher,
-        provider_manager,
-        _research_manager,
-        _memory_manager,
-        publisher_manager,
-        content_manager,
-    ) = runtime
-
+def run_pipeline(
+    services: Services, config: Config, analytics: AnalyticsService, *, root: Path
+) -> int:
     context = PipelineContext(
-        database=database,
-        publisher=publisher,
-        provider_manager=provider_manager,
-        quality_checker=quality_checker,
-        duplicate_detector=duplicate_detector,
+        database=services.database,
+        publisher=services.publisher,
+        provider_manager=services.provider_manager,
+        quality_checker=services.quality_checker,
+        duplicate_detector=services.duplicate_detector,
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
-        publisher_manager=publisher_manager,
-        content_manager=content_manager,
+        publisher_manager=services.publisher_manager,
+        content_manager=services.content_manager,
         rss_feeds=config.rss_feeds,
         max_items_per_run=config.max_items_per_run,
         enable_rewrite=config.enable_rewrite,
@@ -230,40 +275,26 @@ def run_pipeline(config: Config, analytics: AnalyticsService, *, root: Path) -> 
     )
     stats = PipelineManager(context).run()
     snapshot = analytics.update_report(run_stats=stats)
-    _log_run_summary(logger, stats, snapshot_recommendations=len(snapshot.recommendations))
+    _log_run_summary(services.logger, stats, snapshot_recommendations=len(snapshot.recommendations))
     return 1 if stats.get("errors") else 0
 
 
-def run_agents(config: Config, analytics: AnalyticsService, *, root: Path) -> int:
-    runtime = build_runtime(config, analytics, root=root)
-    if isinstance(runtime, int):
-        return runtime
-    (
-        logger,
-        database,
-        duplicate_detector,
-        quality_checker,
-        publisher,
-        provider_manager,
-        research_manager,
-        memory_manager,
-        publisher_manager,
-        content_manager,
-    ) = runtime
-
+def run_agents(
+    services: Services, config: Config, analytics: AnalyticsService, *, root: Path
+) -> int:
     context = AgentContext(
-        database=database,
-        publisher=publisher,
-        provider_manager=provider_manager,
-        quality_checker=quality_checker,
-        duplicate_detector=duplicate_detector,
+        database=services.database,
+        publisher=services.publisher,
+        provider_manager=services.provider_manager,
+        quality_checker=services.quality_checker,
+        duplicate_detector=services.duplicate_detector,
         analytics=analytics,
         publication_history=analytics.history,
         topic_detector=analytics.topic_detector,
-        research_manager=research_manager,
-        memory_manager=memory_manager,
-        publisher_manager=publisher_manager,
-        content_manager=content_manager,
+        research_manager=services.research_manager,
+        memory_manager=services.memory_manager,
+        publisher_manager=services.publisher_manager,
+        content_manager=services.content_manager,
         rss_feeds=config.rss_feeds,
         max_items_per_run=config.max_items_per_run,
         enable_rewrite=config.enable_rewrite,
@@ -281,8 +312,8 @@ def run_agents(config: Config, analytics: AnalyticsService, *, root: Path) -> in
     )
     report = AgentManager(context).run()
     stats = report.stats
-    logger.info("AgentReport: %s", report.summary())
-    _log_run_summary(logger, stats, snapshot_recommendations=None)
+    services.logger.info("AgentReport: %s", report.summary())
+    _log_run_summary(services.logger, stats, snapshot_recommendations=None)
     return 1 if stats.get("errors") else 0
 
 
@@ -315,8 +346,18 @@ def run_loop_cycles(
     ``interval`` is measured from the **start** of each cycle: after ``once()``
     finishes, sleep is ``max(0, interval - elapsed)`` so the wall-clock gap
     between cycle starts is at least ``interval`` when work completes faster.
+
+    Assumes :func:`install_signal_handlers` was already called by the caller
+    (``main()`` installs it once, right after ``parse_args``, so single-run
+    mode gets cooperative shutdown too — not just ``--loop``).
+
+    Return value reflects **shutdown outcome, not the last cycle's result**:
+    this function always returns ``0`` on a clean cooperative shutdown,
+    regardless of whether the most recent ``once()`` call returned non-zero.
+    The per-cycle ``exit_code`` is only used for logging; callers that need
+    the last cycle's status should inspect it via ``once()`` itself (e.g. by
+    closing over a mutable result holder).
     """
-    install_signal_handlers()
     exit_code = 0
     cycle = 0
     while True:
@@ -347,6 +388,12 @@ def run_loop_cycles(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    # signal.signal only works from the main thread; if taipu is ever invoked
+    # from a worker thread, cooperative shutdown_is_requested() checks still
+    # exist but nothing will set them from OS signals.
+    with contextlib.suppress(ValueError):
+        install_signal_handlers()
+
     try:
         root = resolve_project_root()
     except FileNotFoundError as exc:
@@ -373,21 +420,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.stats:
         return run_stats(config, analytics, root=root)
 
-    def _once() -> int:
-        if args.agents:
-            return run_agents(config, analytics, root=root)
-        return run_pipeline(config, analytics, root=root)
+    # Built once for the whole process lifetime — see Services docstring.
+    services = build_runtime(config, analytics, root=root)
+    if isinstance(services, int):
+        return services
 
-    if not args.loop:
-        return _once()
+    try:
 
-    interval = (
-        float(args.loop_interval)
-        if args.loop_interval is not None
-        else float(config.loop_interval_seconds)
-    )
-    logger = setup_logger(log_level=config.log_level, log_dir=log_dir)
-    return run_loop_cycles(_once, interval=interval, logger=logger)
+        def _once() -> int:
+            if args.agents:
+                return run_agents(services, config, analytics, root=root)
+            return run_pipeline(services, config, analytics, root=root)
+
+        if not args.loop:
+            return _once()
+
+        interval = (
+            float(args.loop_interval)
+            if args.loop_interval is not None
+            else float(config.loop_interval_seconds)
+        )
+        return run_loop_cycles(_once, interval=interval, logger=services.logger)
+    finally:
+        services.close()
 
 
 if __name__ == "__main__":
