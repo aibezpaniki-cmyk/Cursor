@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from taipu.providers.provider_manager import ProviderManager
 from taipu.publishers import PublisherManager
 from taipu.quality.duplicate_detector import DuplicateDetector
 from taipu.quality.quality_checker import QualityChecker
+from taipu.shutdown import install_signal_handlers, shutdown_is_requested, wait_interruptible
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -127,9 +129,6 @@ def build_runtime(
     if not publisher_manager.initialize():
         logger.error("PublisherManager initialization failed.")
         return 1
-    # Reconcile is also invoked inside initialize(); call again for an explicit
-    # startup log line when waiting_part rows were repaired.
-    publisher_manager.reconcile_parts()
     analytics.attach_publishers(publisher_manager)
 
     provider_manager = ProviderManager(
@@ -304,6 +303,48 @@ def _log_run_summary(
     logger.info("--------------------------")
 
 
+def run_loop_cycles(
+    once: Callable[[], int],
+    *,
+    interval: float,
+    logger: Any,
+) -> int:
+    """
+    Run ``once`` repeatedly until cooperative shutdown is requested.
+
+    ``interval`` is measured from the **start** of each cycle: after ``once()``
+    finishes, sleep is ``max(0, interval - elapsed)`` so the wall-clock gap
+    between cycle starts is at least ``interval`` when work completes faster.
+    """
+    install_signal_handlers()
+    exit_code = 0
+    cycle = 0
+    while True:
+        if shutdown_is_requested():
+            logger.info("Shutdown requested before loop cycle; exiting cleanly")
+            return 0
+        cycle += 1
+        cycle_started = time.monotonic()
+        logger.info("Loop cycle %s starting (interval=%.1fs)", cycle, interval)
+        exit_code = once()
+        if shutdown_is_requested():
+            logger.info("Shutdown requested after loop cycle %s; exiting cleanly", cycle)
+            return 0
+        elapsed = time.monotonic() - cycle_started
+        sleep_for = max(0.0, interval - elapsed)
+        logger.info(
+            "Loop cycle %s finished exit=%s; sleeping %.1fs "
+            "(interval measured from cycle start, elapsed=%.1fs)",
+            cycle,
+            exit_code,
+            sleep_for,
+            elapsed,
+        )
+        if wait_interruptible(sleep_for):
+            logger.info("Shutdown requested during loop sleep; exiting cleanly")
+            return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
@@ -346,19 +387,7 @@ def main(argv: list[str] | None = None) -> int:
         else float(config.loop_interval_seconds)
     )
     logger = setup_logger(log_level=config.log_level, log_dir=log_dir)
-    exit_code = 0
-    cycle = 0
-    while True:
-        cycle += 1
-        logger.info("Loop cycle %s starting (interval=%.1fs)", cycle, interval)
-        exit_code = _once()
-        logger.info("Loop cycle %s finished exit=%s; sleeping %.1fs", cycle, exit_code, interval)
-        try:
-            time.sleep(max(0.0, interval))
-        except KeyboardInterrupt:
-            logger.info("Loop interrupted by user")
-            break
-    return exit_code
+    return run_loop_cycles(_once, interval=interval, logger=logger)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ from taipu.logger import get_agents_logger, get_logger
 from taipu.pipeline.base import PipelineContext
 from taipu.pipeline.collect import CollectStage
 from taipu.pipeline.normalize import NormalizeStage
+from taipu.shutdown import shutdown_is_requested
 
 
 class AgentManager:
@@ -100,6 +101,14 @@ class AgentManager:
             report.total_duration = time.perf_counter() - started
             return report
 
+        if shutdown_is_requested():
+            self.logger.info("AgentManager: shutdown requested after collect; stopping")
+            self._commit_feed_conditions()
+            report.stats = dict(self.context.stats)
+            report.finished_at = datetime.now(UTC).isoformat()
+            report.total_duration = time.perf_counter() - started
+            return report
+
         for index, entry in enumerate(self.context.entries, start=1):
             self.logger.info(
                 "AgentManager: item %s/%s url=%s",
@@ -146,6 +155,14 @@ class AgentManager:
                     )
                 )
                 continue
+
+            if shutdown_is_requested():
+                self.logger.info(
+                    "AgentManager: shutdown requested after item %s/%s; stopping",
+                    index,
+                    len(self.context.entries),
+                )
+                break
 
         if self.context.analytics is not None:
             try:

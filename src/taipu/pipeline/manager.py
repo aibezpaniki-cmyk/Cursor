@@ -13,6 +13,7 @@ from taipu.pipeline.rewrite import RewriteStage
 from taipu.pipeline.summary import SummaryStage
 from taipu.pipeline.title import TitleStage
 from taipu.pipeline.validation import ValidationStage
+from taipu.shutdown import shutdown_is_requested
 
 
 class PipelineManager:
@@ -56,6 +57,11 @@ class PipelineManager:
             self.context.stats["errors"] += 1
             return dict(self.context.stats)
 
+        if shutdown_is_requested():
+            self.logger.info("PipelineManager: shutdown requested after collect; stopping")
+            self._commit_feed_conditions()
+            return dict(self.context.stats)
+
         for index, entry in enumerate(self.context.entries, start=1):
             self.logger.info(
                 "PipelineManager: item %s/%s url=%s",
@@ -90,6 +96,14 @@ class PipelineManager:
                     exc,
                 )
                 continue
+
+            if shutdown_is_requested():
+                self.logger.info(
+                    "PipelineManager: shutdown requested after item %s/%s; stopping",
+                    index,
+                    len(self.context.entries),
+                )
+                break
 
         self.logger.info("PipelineManager: finished %s", self.context.stats)
         self._commit_feed_conditions()

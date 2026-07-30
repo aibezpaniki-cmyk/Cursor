@@ -23,6 +23,7 @@ from taipu.publishers.telegram_publisher import TelegramPlatformPublisher, forma
 from taipu.publishers.vk_publisher import VKPublisher
 from taipu.publishers.webhook_publisher import WebhookPublisher
 from taipu.publishers.wordpress_publisher import WordPressPublisher
+from taipu.shutdown import shutdown_is_requested
 
 _RESULT_STATUSES = frozenset(
     {
@@ -105,7 +106,14 @@ class PublisherManager:
     def initialize(self) -> bool:
         ok = self.queue.initialize()
         if ok:
-            self.reconcile_parts()
+            result = self.reconcile_parts()
+            self.logger.info(
+                "PublisherManager: reconcile_parts activated=%s cancelled=%s "
+                "stale_waiting_parts=%s",
+                result.get("activated", 0),
+                result.get("cancelled", 0),
+                result.get("stale_waiting_parts", 0),
+            )
         return ok
 
     def reconcile_parts(self) -> dict[str, int]:
@@ -281,6 +289,11 @@ class PublisherManager:
         processed = 0
 
         while processed < limit:
+            if shutdown_is_requested():
+                self.logger.info(
+                    "PublisherManager: shutdown requested; finishing after current queue item",
+                )
+                break
             due = self.queue.due_jobs(limit=1)
             if not due:
                 break

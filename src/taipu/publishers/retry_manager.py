@@ -83,7 +83,10 @@ class RetryManager:
           raised attempts without an uncertain retry slot left) →
           ``needs_manual_review`` with **no** further uncertain retry.
         - When ``total_attempts`` reaches ``max_total_attempts`` →
-          ``needs_manual_review`` regardless of retryable/uncertain.
+          ``needs_manual_review`` **before** the retryable / uncertain branches.
+          A non-retryable error (e.g. HTTP 401) at that point still lands in
+          manual review, not ``failed_permanent`` — operators should treat this
+          as an exhausted lifetime budget, not as auth/duplicate triage.
         """
         if exc is not None and isinstance(exc, PublishError):
             retryable = bool(exc.retryable)
@@ -99,10 +102,15 @@ class RetryManager:
         max_total = int(item.max_total_attempts or 10)
 
         if total_attempts >= max_total:
+            budget_reason = (
+                f"lifetime attempt budget exhausted "
+                f"(total_attempts={total_attempts}/{max_total}); "
+                "not auth/duplicate triage — check token or re-queue manually"
+            )
             self.queue.mark_needs_manual_review(
                 item.id,
                 attempts=attempts,
-                error=f"{error} (total_attempts={total_attempts}/{max_total})",
+                error=f"{error} ({budget_reason})",
                 duration=duration,
                 total_attempts=total_attempts,
             )

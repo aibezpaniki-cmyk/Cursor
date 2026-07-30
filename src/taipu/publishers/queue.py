@@ -595,6 +595,7 @@ class PublicationQueue:
         """
         activated = 0
         cancelled = 0
+        skipped_missing_message_id = 0
         now = self._now()
         with self.connect() as connection:
             rows = connection.execute(
@@ -622,6 +623,15 @@ class PublicationQueue:
                         if nxt.status != "waiting_part":
                             continue
                         reply_to = part.message_id
+                        if reply_to is None:
+                            self.logger.warning(
+                                "PublicationQueue: cannot activate part %s — prior part %s "
+                                "published without message_id",
+                                nxt.part_index,
+                                part.part_index,
+                            )
+                            skipped_missing_message_id += 1
+                            continue
                         cursor = connection.execute(
                             """
                             UPDATE publication_queue
@@ -664,36 +674,93 @@ class PublicationQueue:
         stale = self.stale_waiting_parts()
         if stale > 0:
             self.logger.warning(
-                "PublicationQueue: stale_waiting_parts=%s (updated_at older than 1h)",
+                "PublicationQueue: stale_waiting_parts=%s (updated_at older than 1h "
+                "and/or blocked by missing message_id)",
                 stale,
             )
         return {
             "activated": activated,
             "cancelled": cancelled,
+            "skipped_missing_message_id": skipped_missing_message_id,
             "stale_waiting_parts": stale,
         }
 
+    def _blocked_waiting_missing_message_id_count(self, connection: sqlite3.Connection) -> int:
+        rows = connection.execute(
+            """
+            SELECT * FROM publication_queue
+            WHERE parts_total > 1 AND status IN ('published', 'waiting_part')
+            ORDER BY part_index ASC, id ASC
+            """
+        ).fetchall()
+        items = [self._row_to_item(row) for row in rows]
+        groups: dict[int, list[QueueItem]] = defaultdict(list)
+        for item in items:
+            key = (
+                int(item.parent_publication_id)
+                if item.parent_publication_id is not None
+                else int(item.id)
+            )
+            groups[key].append(item)
+
+        blocked = 0
+        for parts in groups.values():
+            parts = sorted(parts, key=lambda p: (p.part_index, p.id))
+            for index, part in enumerate(parts):
+                if part.status != "published" or index + 1 >= len(parts):
+                    continue
+                nxt = parts[index + 1]
+                if nxt.status == "waiting_part" and part.message_id is None:
+                    blocked += 1
+        return blocked
+
     def stale_waiting_parts(self, hours: float = 1.0) -> int:
-        """Count ``waiting_part`` rows whose ``updated_at`` is older than ``hours``."""
-        cutoff = datetime.now(UTC) - timedelta(hours=float(hours))
-        count = 0
+        """
+        Count problematic ``waiting_part`` rows.
+
+        Includes rows older than ``hours``, rows with missing/invalid ``updated_at``,
+        and rows blocked because the prior published part has no ``message_id``.
+        """
+        cutoff = (datetime.now(UTC) - timedelta(hours=float(hours))).isoformat()
         with self.connect() as connection:
-            rows = connection.execute(
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS c FROM publication_queue
+                WHERE status = 'waiting_part'
+                  AND updated_at < ?
+                  AND updated_at != ''
+                """,
+                (cutoff,),
+            ).fetchone()
+            count = int(row["c"] if row else 0)
+
+            broken = connection.execute(
+                """
+                SELECT COUNT(*) AS c FROM publication_queue
+                WHERE status = 'waiting_part'
+                  AND (updated_at IS NULL OR updated_at = '')
+                """
+            ).fetchone()
+            count += int(broken["c"] if broken else 0)
+
+            invalid_ts = connection.execute(
                 """
                 SELECT updated_at FROM publication_queue
                 WHERE status = 'waiting_part'
-                """
+                  AND updated_at != ''
+                  AND updated_at >= ?
+                """,
+                (cutoff,),
             ).fetchall()
-        for row in rows:
+        for row in invalid_ts:
             raw = str(row["updated_at"] or "")
             try:
-                parsed = datetime.fromisoformat(raw)
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=UTC)
-                if parsed < cutoff:
-                    count += 1
+                datetime.fromisoformat(raw)
             except ValueError:
                 count += 1
+
+        with self.connect() as connection:
+            count += self._blocked_waiting_missing_message_id_count(connection)
         return count
 
     def due_jobs(self, limit: int = 50) -> list[QueueItem]:
